@@ -13,6 +13,7 @@
       {{if $r.Rating}}<div><dt>Rating</dt><dd class="stars" role="img" aria-label="{{$r.Rating}} out of 5">{{stars $r.Rating}}</dd></div>{{end}}
     </dl>
     {{if or $r.Source $r.SourceURL}}<p class="small">Source: {{if $r.SourceURL}}<a href="{{$r.SourceURL}}" rel="noopener noreferrer" target="_blank">{{or $r.Source $r.SourceURL}}</a>{{else}}{{$r.Source}}{{end}}</p>{{end}}
+    {{with $r.GivenBy}}<p class="small">Given by {{.}}</p>{{end}}
     {{with $r.Origin}}<p class="small">Copied from {{.}}</p>{{end}}
     {{if $r.Categories}}<p class="cats">{{range $r.Categories}}<a href="/?category={{.}}">{{.}}</a>{{end}}</p>{{end}}
   </div>
@@ -31,6 +32,9 @@
   {{if $d.MoveTo}}<details class="pop"><summary class="button">Move</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/move">
     <label>Move into <select name="box">{{template "boxOptions" dict "Boxes" $d.MoveTo "Selected" ""}}</select></label>
     <button class="primary">Move recipe</button></form></details>{{end}}
+  {{if $d.GiveTo}}<details class="pop"><summary class="button">Give</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/give" data-confirm="Give this recipe away? You'll still be able to read and copy it, but only the people who can change that box can edit it or give it back.">
+    <label>Give to <select name="box" required><option value="">Choose a person</option>{{range $d.GiveTo}}<option value="{{.BoxID}}">{{.Owners}} ({{.BoxName}})</option>{{end}}</select></label>
+    <button class="primary">Give recipe</button></form></details>{{end}}
   {{if $r.CanEdit}}<a class="button" href="/recipes/{{$r.ID}}/edit">Edit</a>{{end}}
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
 </div>

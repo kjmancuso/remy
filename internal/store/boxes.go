@@ -303,3 +303,41 @@ func (s *Store) AddMember(u *User, boxID, email, role string) error {
 		return s.saveBox(boxID, b.meta.withMember(x.Email, role))
 	})
 }
+
+// GiveTarget is a box that belongs to other people.
+type GiveTarget struct {
+	BoxID, BoxName string
+	Owners         string // their names
+}
+
+// GiveTargets lists the boxes a user could give a recipe to: those they can't
+// change themselves.
+func (s *Store) GiveTargets(u *User) (out []GiveTarget, err error) {
+	err = s.read(func() error {
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		for id, b := range s.boxes {
+			if !b.ok || b.meta.roleOf(u) != Viewer {
+				continue
+			}
+			var names []string
+			for email, role := range b.meta.Members {
+				if x := a.user(email); role == Owner && x != nil {
+					names = append(names, x.Name)
+				}
+			}
+			if len(names) == 0 {
+				continue // nobody there to give it to
+			}
+			slices.SortFunc(names, foldCompare)
+			out = append(out, GiveTarget{id, b.meta.Name, strings.Join(names, " and ")})
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b GiveTarget) int {
+		return cmp.Or(foldCompare(a.Owners, b.Owners), foldCompare(a.BoxName, b.BoxName), cmp.Compare(a.BoxID, b.BoxID))
+	})
+	return out, err
+}

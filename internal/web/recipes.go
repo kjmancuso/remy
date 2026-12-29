@@ -41,12 +41,20 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) 
 	if err != nil {
 		return err
 	}
+	targets, err := s.store.GiveTargets(u)
+	if err != nil {
+		return err
+	}
+	owners := map[string]string{} // of boxes that recipes can be given to
+	for _, t := range targets {
+		owners[t.BoxID] = t.Owners
+	}
 	title := "Recipes"
 	if current != nil {
 		title = current.Name
 	}
 	return s.show(w, r, u, "library", title, map[string]any{
-		"Boxes": boxes, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f,
+		"Boxes": boxes, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f, "Owners": owners,
 		"Filtered": f.Search != "" || f.Category != "",
 	})
 }
@@ -85,7 +93,14 @@ func (s *Server) recipe(w http.ResponseWriter, r *http.Request, u *store.User) e
 			moveTo = append(moveTo, b)
 		}
 	}
+	var giveTo []store.GiveTarget
+	if rec.CanEdit() {
+		if giveTo, err = s.store.GiveTargets(u); err != nil {
+			return err
+		}
+	}
 	return s.show(w, r, u, "recipe", rec.Title, map[string]any{
+		"GiveTo": giveTo,
 		"MoveTo": moveTo,
 		"R":      rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": []float64{0.5, 1, 2, 3},
 		"Slots": store.Slots, "Today": time.Now().Format(time.DateOnly),
@@ -244,6 +259,21 @@ func (s *Server) moveRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 	s.event(u, "moved a recipe", "recipe", id, "title", rec.Title, "from", from, "box", rec.Box.ID)
 	s.flashUndo(w, rec.Title+" was moved to "+rec.Box.Label()+".", "/recipes/"+id+"/move", from)
 	return s.redirect(w, r, backTo(r), "")
+}
+
+// giveRecipe has no Undo: the recipe is now someone else's.
+func (s *Server) giveRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	id := r.PathValue("id")
+	from, err := s.store.GiveRecipe(u, id, r.FormValue("box"))
+	if err != nil {
+		return err
+	}
+	rec, err := s.store.Recipe(u, id)
+	if err != nil {
+		return err
+	}
+	s.event(u, "gave a recipe away", "recipe", id, "title", rec.Title, "from", from, "box", rec.Box.ID)
+	return s.redirect(w, r, backTo(r), rec.Title+" was given to "+rec.Box.Label()+".")
 }
 
 func (s *Server) photo(w http.ResponseWriter, r *http.Request, u *store.User) error {

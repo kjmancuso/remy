@@ -30,11 +30,17 @@ sessionStorage.removeItem("place");
 if (place?.[0] === location.pathname + location.search) scrollTo(0, place[1]);
 
 // Drag a recipe card onto a box's tab to move it there, or to copy it if the
-// recipe is in a box you can only read.
+// recipe is in a box you can only read. Dropping your own recipe on someone
+// else's box gives it to them.
 const drop = document.getElementById("drop");
 if (drop) {
-  const tabs = [...document.querySelectorAll(".tab[data-drop]")];
+  const tabs = [...document.querySelectorAll(".tab[data-drop], .tab[data-owner]")];
   let card = null;
+  // What dropping a card on a tab would do, if anything.
+  const verb = (c, t) => {
+    if (t.dataset.owner) return c.dataset.verb === "move" ? "give" : null;
+    return t.dataset.drop !== c.dataset.box ? c.dataset.verb : null;
+  };
   const end = () => {
     card?.classList.remove("lifted");
     card = null;
@@ -49,12 +55,12 @@ if (drop) {
       // Wait: changing the page during dragstart cancels the drag in Chrome.
       setTimeout(() => {
         if (card !== c) return;
-        const targets = tabs.filter(t => t.dataset.drop !== c.dataset.box);
+        const targets = tabs.filter(t => verb(c, t));
         if (!targets.length) return;
         c.classList.add("lifted");
         document.body.classList.add("dragging");
         for (const t of targets) {
-          t.dataset.hint = c.dataset.verb === "move" ? "Move here" : "Copy here";
+          t.dataset.hint = { move: "Move here", copy: "Copy here", give: "Give to " + t.dataset.owner }[verb(c, t)];
           t.classList.add("target");
         }
       });
@@ -62,7 +68,7 @@ if (drop) {
     c.addEventListener("dragend", end);
   }
   for (const t of tabs) {
-    const takes = () => card && t.dataset.drop !== card.dataset.box;
+    const takes = () => card && verb(card, t);
     t.addEventListener("dragover", e => {
       if (!takes()) return;
       e.preventDefault();
@@ -73,9 +79,11 @@ if (drop) {
     t.addEventListener("drop", e => {
       if (!takes()) return;
       e.preventDefault();
-      drop.action = `/recipes/${card.dataset.id}/${card.dataset.verb}`;
-      drop.elements.box.value = t.dataset.drop;
+      const what = verb(card, t), title = card.querySelector("h2").textContent;
+      drop.action = `/recipes/${card.dataset.id}/${what}`;
+      drop.elements.box.value = t.dataset.drop ?? t.dataset.give;
       end();
+      if (what === "give" && !confirm(`Give “${title}” to ${t.dataset.owner}? You'll still be able to read and copy it, but only the people who can change that box can edit it or give it back.`)) return;
       keepPlace();
       drop.submit();
     });

@@ -27,7 +27,8 @@ type Recipe struct {
 	Nutrition   string    `json:"nutrition,omitempty"`
 	Source      string    `json:"source,omitempty"`
 	SourceURL   string    `json:"source_url,omitempty"`
-	Origin      string    `json:"origin,omitempty"` // box this was first copied from
+	Origin      string    `json:"origin,omitempty"`   // box this was first copied from
+	GivenBy     string    `json:"given_by,omitempty"` // name of the person who gave it to this box
 	Created     time.Time `json:"created"`
 	Updated     time.Time `json:"updated"`
 
@@ -62,7 +63,7 @@ func cleanLines(in []string) []string {
 
 func (r *Recipe) clean() error {
 	for _, f := range []*string{&r.Title, &r.Description, &r.Notes, &r.Nutrition, &r.Source,
-		&r.SourceURL, &r.Servings, &r.PrepTime, &r.CookTime, &r.TotalTime, &r.Origin} {
+		&r.SourceURL, &r.Servings, &r.PrepTime, &r.CookTime, &r.TotalTime, &r.Origin, &r.GivenBy} {
 		*f = strings.TrimSpace(strings.ReplaceAll(*f, "\r\n", "\n"))
 	}
 	if r.Title == "" {
@@ -230,7 +231,7 @@ func (s *Store) UpdateRecipe(u *User, boxID string, r Recipe, p *Photo, removePh
 		if _, err := s.box(u, boxID, Owner, Editor); err != nil {
 			return err
 		}
-		r.Origin, r.Created = old.recipe.Origin, old.recipe.Created
+		r.Origin, r.GivenBy, r.Created = old.recipe.Origin, old.recipe.GivenBy, old.recipe.Created
 		r.Updated = time.Now().UTC().Truncate(time.Second)
 
 		to, slug := s.boxPath(boxID), old.slug
@@ -290,6 +291,34 @@ func (s *Store) MoveRecipe(u *User, id, toBox string) (from string, err error) {
 	return from, err
 }
 
+// GiveRecipe hands a recipe over to a box that the user can't change
+// themselves, and returns the box it was in. It is theirs to give if they can
+// change it now; afterwards only the members of the other box can.
+func (s *Store) GiveRecipe(u *User, id, toBox string) (from string, err error) {
+	err = s.write(func() error {
+		b, r, err := s.editable(u, id)
+		if err != nil {
+			return err
+		}
+		to, err := s.box(u, toBox)
+		if err != nil {
+			return err
+		}
+		if to.meta.roleOf(u) != Viewer {
+			return Invalid("You can change that box yourself, so move the recipe instead.")
+		}
+		slug, err := s.relocate(b, r, toBox, slugify(r.recipe.Title, "recipe"))
+		if err != nil {
+			return err
+		}
+		from = b.slug
+		given := r.recipe
+		given.GivenBy, given.Updated = u.Name, time.Now().UTC().Truncate(time.Second)
+		return writeJSON(filepath.Join(s.boxPath(toBox), slug+".json"), given)
+	})
+	return from, err
+}
+
 // DeleteRecipe moves a recipe and its photo to the trash.
 func (s *Store) DeleteRecipe(u *User, id string) error {
 	return s.write(func() error {
@@ -323,7 +352,7 @@ func (s *Store) CopyRecipe(u *User, id, toBox string) (newID string, err error) 
 		if r.Origin == "" && toBox != b.slug {
 			r.Origin = b.meta.Label()
 		}
-		r.Created = time.Time{}
+		r.Created, r.GivenBy = time.Time{}, ""
 		var p *Photo
 		if src.photo {
 			if p, err = s.loadPhoto(b.slug, src.slug); err != nil {

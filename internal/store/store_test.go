@@ -456,3 +456,59 @@ func TestMoveRecipe(t *testing.T) {
 	_, err = f.MoveRecipe(f.kevin, id, "nowhere")
 	wantErr(t, err, ErrNotFound)
 }
+
+func TestGiveRecipe(t *testing.T) {
+	f := setup(t)
+	id, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Pie", Rating: 4}, &Photo{[]byte("f"), []byte("t")})
+	check(t, err)
+	_, err = f.CreateRecipe(f.mom, "moms-recipes", Recipe{Title: "Pie", Notes: "hers"}, nil) // same file name
+	check(t, err)
+
+	// Only what you can change is yours to give, and only to real boxes.
+	_, err = f.GiveRecipe(f.eve, id, "moms-recipes")
+	wantErr(t, err, ErrForbidden)
+	_, err = f.GiveRecipe(f.mom, id, "eves-recipes")
+	wantErr(t, err, ErrForbidden)
+	_, err = f.GiveRecipe(f.kevin, id, "nowhere")
+	wantErr(t, err, ErrNotFound)
+	var inv Invalid
+	if _, err := f.GiveRecipe(f.kevin, id, "kevins-recipes"); !errors.As(err, &inv) {
+		t.Errorf("gave a recipe to himself: %v", err)
+	}
+	targets, err := f.GiveTargets(f.kevin)
+	check(t, err)
+	if len(targets) != 2 || targets[0] != (GiveTarget{"eves-recipes", "eve's recipes", "eve"}) || targets[1].Owners != "mom" {
+		t.Errorf("targets: %+v", targets)
+	}
+
+	check(t, f.AddMeal(f.kevin, Meal{Date: "2026-01-05", Slot: "Dinner", RecipeID: id}))
+	from, err := f.GiveRecipe(f.kevin, id, "moms-recipes")
+	check(t, err)
+	r, err := f.Recipe(f.mom, id)
+	check(t, err)
+	if from != f.box || r.Box.ID != "moms-recipes" || !r.CanEdit() || r.GivenBy != "Kevin" || r.Rating != 4 || !r.HasPhoto || exists(f.path(f.box, "pie.json")) {
+		t.Errorf("from %q: %+v", from, r)
+	}
+	if l, _ := f.Recipes(f.mom, Filter{BoxID: "moms-recipes"}); len(l) != 2 {
+		t.Errorf("her own pie should still be there: %d recipes", len(l))
+	}
+	// It's hers now.
+	wantErr(t, f.UpdateRecipe(f.kevin, "moms-recipes", r, nil, false), ErrForbidden)
+	wantErr(t, f.DeleteRecipe(f.kevin, id), ErrForbidden)
+	_, err = f.MoveRecipe(f.kevin, id, f.box)
+	wantErr(t, err, ErrForbidden)
+	if m, _ := f.Meals(f.kevin, "2026-01-05", "2026-01-06"); len(m) != 1 || m[0].RecipeID != id {
+		t.Errorf("his meal plan lost it: %+v", m)
+	}
+	// Editing keeps the note of who gave it; a copy starts afresh.
+	r.GivenBy = ""
+	check(t, f.UpdateRecipe(f.mom, "moms-recipes", r, nil, false))
+	if r, _ = f.Recipe(f.mom, id); r.GivenBy != "Kevin" {
+		t.Errorf("given by %q", r.GivenBy)
+	}
+	cid, err := f.CopyRecipe(f.kevin, id, f.box)
+	check(t, err)
+	if c, _ := f.Recipe(f.kevin, cid); c.GivenBy != "" {
+		t.Errorf("copy given by %q", c.GivenBy)
+	}
+}

@@ -121,6 +121,10 @@ spec:
 - To move a recipe, drag its card onto a box's tab, or use **Move** on its page.
   You need to be able to change both boxes. Dragging a recipe you can only read
   copies it instead.
+- To hand a recipe over to someone else, drag its card onto their box, or use
+  **Give** on its page. It becomes theirs: you can still read it, but not change
+  it or take it back. To hand over a whole box, make the other person an owner on
+  the box's page, then leave it.
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.
 

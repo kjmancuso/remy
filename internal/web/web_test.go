@@ -189,6 +189,23 @@ func TestJourney(t *testing.T) {
 		t.Error("the message outstayed its page")
 	}
 
+	// Kevin gives Mom a recipe, which is then hers to change.
+	_, gift := kevin.post("/recipes", 200, "box", "kevins-recipes", "title", "Gift")
+	has(t, kevin.get(gift, 200), `<option value="moms-recipes">Mom (Mom&#39;s recipes)</option>`)
+	has(t, kevin.get("/", 200), `data-owner="Mom" data-give="moms-recipes"`)
+	if strings.Contains(mom.get(gift, 200), "Give recipe") {
+		t.Error("Mom is offered to give away what isn't hers")
+	}
+	mom.post(gift+"/give", 403, "box", "kevins-recipes")
+	body, _ = kevin.post(gift+"/give", 200, "box", "moms-recipes")
+	has(t, body, "Gift was given to Mom, Mom&#39;s recipes")
+	if strings.Contains(body, ">Undo<") {
+		t.Error("offers an Undo that can't work")
+	}
+	has(t, mom.get(gift, 200), "Given by Kevin", gift+"/edit")
+	kevin.get(gift+"/edit", 403)
+	mom.post(gift+"/delete", 200)
+
 	// Export, then import into Mom's box.
 	export := mom.get("/boxes/grandmas-kitchen/export", 200)
 	var form bytes.Buffer

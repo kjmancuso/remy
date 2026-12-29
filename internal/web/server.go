@@ -134,6 +134,7 @@ func (s *Server) handler() http.Handler {
 	member("POST /recipes/{id}/delete", s.deleteRecipe)
 	member("POST /recipes/{id}/copy", s.copyRecipe)
 	member("POST /recipes/{id}/move", s.moveRecipe)
+	member("POST /recipes/{id}/give", s.giveRecipe)
 	member("GET /recipes/{id}/photo", s.photo)
 
 	member("GET /import", s.importPage)

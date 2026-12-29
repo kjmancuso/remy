@@ -1,7 +1,7 @@
 {{define "content"}}{{$d := .D}}{{$f := .D.Filter}}
 <nav class="tabs" aria-label="Recipe boxes">
   <a class="tab c-none" href="/"{{if not $d.Box}} aria-current="page"{{end}}><b>All recipes</b><span>{{$d.Total}}</span></a>
-  {{range $d.Boxes}}<a class="tab c-{{.Color}}" href="/?box={{.ID}}"{{if .CanEdit}} data-drop="{{.ID}}"{{end}}{{if eq .ID $f.BoxID}} aria-current="page"{{end}}><b>{{.Name}}</b><span>{{with .Keeper}}{{.}}, {{end}}{{.Recipes}}</span></a>{{end}}
+  {{range $d.Boxes}}<a class="tab c-{{.Color}}" href="/?box={{.ID}}"{{if .CanEdit}} data-drop="{{.ID}}"{{else}}{{with index $d.Owners .ID}} data-owner="{{.}}"{{end}} data-give="{{.ID}}"{{end}}{{if eq .ID $f.BoxID}} aria-current="page"{{end}}><b>{{.Name}}</b><span>{{with .Keeper}}{{.}}, {{end}}{{.Recipes}}</span></a>{{end}}
   <a class="tab add" href="/boxes#new">New box</a>
 </nav>
 <div class="bar">
