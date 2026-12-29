@@ -46,12 +46,9 @@ func setup(t *testing.T) fixture {
 	f.box, err = s.CreateBox(f.kevin, Box{Name: "Grandma's Kitchen", Keeper: "Grandma Rose"})
 	check(t, err)
 	join := func(box, role, name string) *User {
-		tok, err := s.CreateInvite(f.kevin, box, role)
+		u, err := s.CreateUser(f.kevin, name, name+"@example.com", "password1")
 		check(t, err)
-		u, _, err := s.SignUpWithInvite(tok, name, name+"@example.com", "password1")
-		check(t, err)
-		_, err = s.Invite(tok)
-		wantErr(t, err, ErrNotFound) // single use
+		check(t, s.AddMember(f.kevin, box, u.Email, role))
 		return u
 	}
 	f.mom = join(f.box, Viewer, "mom")
@@ -170,8 +167,10 @@ func TestPermissions(t *testing.T) {
 	wantErr(t, f.DeleteRecipe(f.mom, id), ErrForbidden)
 	_, err = f.CreateRecipe(f.mom, f.box, Recipe{Title: "x"}, nil)
 	wantErr(t, err, ErrForbidden)
-	_, err = f.CreateInvite(f.mom, f.box, Owner)
+	wantErr(t, f.AddMember(f.mom, f.box, f.eve.Email, Viewer), ErrForbidden)
+	_, err = f.Candidates(f.mom, f.box)
 	wantErr(t, err, ErrForbidden)
+	wantErr(t, f.AddMember(f.eve, f.box, f.eve.Email, Owner), ErrNotFound)
 	wantErr(t, f.SetMember(f.mom, f.box, f.mom.Email, Owner), ErrForbidden)
 	wantErr(t, f.DeleteBox(f.mom, f.box, "Grandma's Kitchen"), ErrForbidden)
 	wantErr(t, f.UpdateBox(f.mom, f.box, Box{Name: "Mine"}), ErrForbidden)
@@ -268,5 +267,67 @@ func TestSearchAndKitchen(t *testing.T) {
 	check(t, err)
 	if len(m) != 2 || m[0].Title != "Leftovers" || m[1].Title != "Pie" || m[1].RecipeID != "" {
 		t.Errorf("meals: %+v", m)
+	}
+}
+
+func TestAdmin(t *testing.T) {
+	f := setup(t)
+	// Only the first account is the admin.
+	_, err := f.Users(f.mom)
+	wantErr(t, err, ErrForbidden)
+	_, err = f.CreateUser(f.mom, "X", "x@example.com", "password1")
+	wantErr(t, err, ErrForbidden)
+	wantErr(t, f.ResetPassword(f.mom, f.kevin.Email, "password9"), ErrForbidden)
+	_, err = f.DeleteUser(f.mom, f.eve.Email)
+	wantErr(t, err, ErrForbidden)
+	users, err := f.Users(f.kevin)
+	check(t, err)
+	if len(users) != 3 || !users[0].Admin || users[1].Admin || users[0].PasswordHash != "" {
+		t.Errorf("users: %+v", users)
+	}
+	var inv Invalid
+	if _, err := f.DeleteUser(f.kevin, f.kevin.Email); !errors.As(err, &inv) {
+		t.Errorf("admin removed: %v", err)
+	}
+	if _, err := f.CreateUser(f.kevin, "Mom", " MOM@example.com", "password1"); !errors.As(err, &inv) {
+		t.Errorf("duplicate email: %v", err)
+	}
+
+	tok, err := f.CreateSession(f.mom)
+	check(t, err)
+	check(t, f.ResetPassword(f.kevin, f.mom.Email, "password9"))
+	_, err = f.SessionUser(tok)
+	wantErr(t, err, ErrNotFound)
+	_, err = f.Authenticate(f.mom.Email, "password9")
+	check(t, err)
+
+	// Removing mom keeps her recipes, and her access doesn't outlive her.
+	id, err := f.CreateRecipe(f.mom, "mom-recipes", Recipe{Title: "Stew"}, nil)
+	check(t, err)
+	check(t, f.AddPantry(f.mom, "salt"))
+	tok, err = f.CreateSession(f.mom)
+	check(t, err)
+	_, err = f.DeleteUser(f.kevin, f.mom.Email)
+	check(t, err)
+	_, err = f.SessionUser(tok)
+	wantErr(t, err, ErrNotFound)
+	r, err := f.Recipe(f.kevin, id)
+	check(t, err)
+	if !r.Box.IsOwner() {
+		t.Error("the admin should own the box")
+	}
+	mom2, err := f.CreateUser(f.kevin, "mom", f.mom.Email, "password1")
+	check(t, err)
+	if b, _ := f.Boxes(mom2); len(b) != 1 || b[0].Recipes != 0 {
+		t.Errorf("a new account inherited boxes: %+v", b)
+	}
+	// Eve's box was empty and hers alone.
+	_, err = f.DeleteUser(f.kevin, f.eve.Email)
+	check(t, err)
+	if exists(f.path("eve-recipes")) {
+		t.Error("empty box left behind")
+	}
+	if m, _ := filepath.Glob(filepath.Join(f.dir, "trash", "*", "kitchen-*.json")); len(m) != 1 {
+		t.Error("kitchen isn't in the trash")
 	}
 }

@@ -22,6 +22,7 @@
     <a href="/groceries"{{if eq .Section "groceries"}} aria-current="page"{{end}}>Groceries</a>
     <a href="/boxes"{{if eq .Section "boxes"}} aria-current="page"{{end}}>Boxes</a>
   </nav>
+  {{if .User.Admin}}<a class="people" href="/admin"{{if eq .Section "admin"}} aria-current="page"{{end}}>People</a>{{end}}
   <a class="me" href="/account">{{.User.Name}}</a>
   {{end}}
 </header>

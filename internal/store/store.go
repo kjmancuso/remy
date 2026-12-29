@@ -1,6 +1,6 @@
 // Package store keeps Remy's data as JSON files:
 //
-//	accounts.json              logins, sessions and invitations
+//	accounts.json              logins and sessions
 //	kitchen/<user id>.json     one person's meal plan, groceries and pantry
 //	boxes/<box>/_box.json      a box's name, keeper and members
 //	boxes/<box>/<recipe>.json  one recipe

@@ -26,8 +26,9 @@ The week's meals:
     go build -o remy .
     ./remy
 
-Open http://localhost:8080 and create the first account. Everyone after that
-joins through an invitation link, made on a box's page.
+Open http://localhost:8080 and create the first account. That account is
+the admin: its People page adds and removes everyone else and sets their
+passwords. Remy doesn't send email, so pass the passwords on yourself.
 
 | Flag    | Environment | Default          |                              |
 |---------|-------------|------------------|------------------------------|
@@ -61,6 +62,8 @@ moves to the next day. To set a forgotten password:
   can have a box without having an account.
 - **Members** are accounts that can open the box. A *viewer* reads and copies,
   an *editor* also changes recipes, and an *owner* also shares or deletes the box.
+- An owner shares a box from its page by picking someone who has an account.
+- Removing a person hands boxes only they owned to the admin.
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.
 
@@ -69,7 +72,7 @@ Meal plans, grocery lists and pantry staples belong to each person.
 ## The files
 
     data/
-      accounts.json                 logins, sessions, invitations (keep private)
+      accounts.json                 logins and sessions (keep private)
       kitchen/<user>.json           one person's plan, groceries and pantry
       boxes/grandmas-kitchen/
         _box.json                   name, keeper, members

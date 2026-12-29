@@ -27,10 +27,6 @@ func (s *Server) createBox(w http.ResponseWriter, r *http.Request, u *store.User
 }
 
 func (s *Server) box(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	return s.showBox(w, r, u, "")
-}
-
-func (s *Server) showBox(w http.ResponseWriter, r *http.Request, u *store.User, inviteLink string) error {
 	b, err := s.store.Box(u, r.PathValue("id"))
 	if err != nil {
 		return err
@@ -39,8 +35,14 @@ func (s *Server) showBox(w http.ResponseWriter, r *http.Request, u *store.User, 
 	if err != nil {
 		return err
 	}
+	var candidates []store.Member
+	if b.IsOwner() {
+		if candidates, err = s.store.Candidates(u, b.ID); err != nil {
+			return err
+		}
+	}
 	return s.show(w, r, u, "box", b.Name, map[string]any{"Box": b, "Members": members, "Me": u.Email, "Colors": store.Colors,
-		"Roles": []string{store.Viewer, store.Editor, store.Owner}, "InviteLink": inviteLink})
+		"Roles": []string{store.Viewer, store.Editor, store.Owner}, "Candidates": candidates})
 }
 
 func (s *Server) updateBox(w http.ResponseWriter, r *http.Request, u *store.User) error {
@@ -74,15 +76,10 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request, u *store.User
 	return s.redirect(w, r, "/boxes/"+id, "Saved.")
 }
 
-func (s *Server) createInvite(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	token, err := s.store.CreateInvite(u, r.PathValue("id"), r.FormValue("role"))
-	if err != nil {
+func (s *Server) addMember(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	id := r.PathValue("id")
+	if err := s.store.AddMember(u, id, r.FormValue("email"), r.FormValue("role")); err != nil {
 		return err
 	}
-	scheme := "http"
-	if isHTTPS(r) {
-		scheme = "https"
-	}
-	// Shown once: only a hash of the token is kept.
-	return s.showBox(w, r, u, scheme+"://"+r.Host+"/invite/"+token)
+	return s.redirect(w, r, "/boxes/"+id, "Added.")
 }

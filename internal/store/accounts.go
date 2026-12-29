@@ -13,10 +13,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const (
-	SessionTTL = 90 * 24 * time.Hour
-	InviteTTL  = 14 * 24 * time.Hour
-)
+const SessionTTL = 90 * 24 * time.Hour
 
 // User is someone who can sign in. Boxes refer to users by email, so that
 // _box.json can be read and edited by hand.
@@ -25,6 +22,8 @@ type User struct {
 	Name         string `json:"name"`
 	Email        string `json:"email"`
 	PasswordHash string `json:"password_hash"`
+
+	Admin bool `json:"-"` // the first account; filled in on read
 }
 
 type session struct {
@@ -32,19 +31,11 @@ type session struct {
 	Expires time.Time `json:"expires"`
 }
 
-type invite struct {
-	Box     string    `json:"box"`
-	Role    string    `json:"role"`
-	Inviter string    `json:"inviter"`
-	Expires time.Time `json:"expires"`
-}
-
-// accounts is accounts.json. Sessions and invites are keyed by a hash of their
-// token, so the file does not contain anything that can be used to sign in.
+// accounts is accounts.json. Sessions are keyed by a hash of their token, so
+// the file does not contain anything that can be used to sign in.
 type accounts struct {
 	Users    []User             `json:"users"`
 	Sessions map[string]session `json:"sessions"`
-	Invites  map[string]invite  `json:"invites"`
 }
 
 func (a *accounts) user(email string) *User {
@@ -54,6 +45,15 @@ func (a *accounts) user(email string) *User {
 		}
 	}
 	return nil
+}
+
+// signOut ends every session of a user.
+func (a *accounts) signOut(email string) {
+	for k, v := range a.Sessions {
+		if v.Email == email {
+			delete(a.Sessions, k)
+		}
+	}
 }
 
 func (s *Store) accountsPath() string { return filepath.Join(s.dir, "accounts.json") }
@@ -66,8 +66,8 @@ func (s *Store) loadAccounts() (*accounts, error) {
 	if a.Sessions == nil {
 		a.Sessions = map[string]session{}
 	}
-	if a.Invites == nil {
-		a.Invites = map[string]invite{}
+	if len(a.Users) > 0 {
+		a.Users[0].Admin = true
 	}
 	return a, nil
 }
@@ -77,11 +77,6 @@ func (s *Store) saveAccounts(a *accounts) error {
 	for k, v := range a.Sessions {
 		if now.After(v.Expires) {
 			delete(a.Sessions, k)
-		}
-	}
-	for k, v := range a.Invites {
-		if now.After(v.Expires) {
-			delete(a.Invites, k)
 		}
 	}
 	return writeJSON(s.accountsPath(), a)
@@ -140,7 +135,7 @@ func (a *accounts) add(name, email, hash string) (*User, error) {
 }
 
 // Setup creates the first account and its first box. It fails once any account
-// exists; later accounts come from invitations.
+// exists; that account is the admin, who creates the others.
 func (s *Store) Setup(name, email, password string) (u *User, err error) {
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -206,11 +201,7 @@ func (s *Store) SetPassword(email, password string) error {
 			return ErrNotFound
 		}
 		u.PasswordHash = hash
-		for k, v := range a.Sessions {
-			if v.Email == u.Email {
-				delete(a.Sessions, k)
-			}
-		}
+		a.signOut(u.Email)
 		return s.saveAccounts(a)
 	})
 }
@@ -254,108 +245,4 @@ func (s *Store) DeleteSession(token string) error {
 		delete(a.Sessions, hashToken(token))
 		return s.saveAccounts(a)
 	})
-}
-
-// Invite is an invitation as shown to the person holding it.
-type Invite struct {
-	Box     Box
-	Role    string
-	Inviter string
-}
-
-// CreateInvite returns a single-use token that lets whoever holds it join.
-func (s *Store) CreateInvite(u *User, boxID, role string) (string, error) {
-	if !validRole(role) {
-		return "", Invalid("Unknown role.")
-	}
-	token, hash := newToken()
-	return token, s.write(func() error {
-		if _, err := s.box(u, boxID, Owner); err != nil {
-			return err
-		}
-		a, err := s.loadAccounts()
-		if err != nil {
-			return err
-		}
-		a.Invites[hash] = invite{boxID, role, u.Name, time.Now().Add(InviteTTL)}
-		return s.saveAccounts(a)
-	})
-}
-
-func (s *Store) invite(a *accounts, token string) (Invite, error) {
-	i, ok := a.Invites[hashToken(token)]
-	b := s.boxes[i.Box]
-	if !ok || time.Now().After(i.Expires) || b == nil || !b.ok {
-		return Invite{}, ErrNotFound
-	}
-	return Invite{b.view(""), i.Role, i.Inviter}, nil
-}
-
-func (s *Store) Invite(token string) (inv Invite, err error) {
-	err = s.read(func() error {
-		a, err := s.loadAccounts()
-		if err != nil {
-			return err
-		}
-		inv, err = s.invite(a, token)
-		return err
-	})
-	return inv, err
-}
-
-func (s *Store) accept(a *accounts, token string, u *User) (Invite, error) {
-	inv, err := s.invite(a, token)
-	if err != nil {
-		return inv, err
-	}
-	// An existing member keeps their role: an invite must not demote an owner.
-	meta := s.boxes[inv.Box.ID].meta
-	if _, member := meta.Members[u.Email]; member {
-		return inv, nil
-	}
-	if err := s.saveBox(inv.Box.ID, meta.withMember(u.Email, inv.Role)); err != nil {
-		return inv, err
-	}
-	delete(a.Invites, hashToken(token))
-	return inv, nil
-}
-
-func (s *Store) AcceptInvite(token string, u *User) (inv Invite, err error) {
-	err = s.write(func() error {
-		a, err := s.loadAccounts()
-		if err != nil {
-			return err
-		}
-		if inv, err = s.accept(a, token, u); err != nil {
-			return err
-		}
-		return s.saveAccounts(a)
-	})
-	return inv, err
-}
-
-// SignUpWithInvite creates an account, gives it a box of its own, and joins
-// the box it was invited to.
-func (s *Store) SignUpWithInvite(token, name, email, password string) (u *User, inv Invite, err error) {
-	hash, err := hashPassword(password)
-	if err != nil {
-		return nil, inv, err
-	}
-	err = s.write(func() error {
-		a, err := s.loadAccounts()
-		if err != nil {
-			return err
-		}
-		if u, err = a.add(name, email, hash); err != nil {
-			return err
-		}
-		if inv, err = s.accept(a, token, u); err != nil {
-			return err
-		}
-		if _, err := s.createBox(u, Box{Name: "My recipes", Keeper: u.Name}); err != nil {
-			return err
-		}
-		return s.saveAccounts(a)
-	})
-	return u, inv, err
 }

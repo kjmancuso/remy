@@ -1,0 +1,12 @@
+{{define "content"}}<div class="narrow stack"><h1>People</h1>
+<ul class="people-list">{{range .D}}<li class="panel stack">
+<div><b>{{.Name}}</b>{{if .Admin}} (admin){{end}}<small>{{.Email}}, can open {{.Boxes}} box{{if ne .Boxes 1}}es{{end}}</small></div>
+{{if .Admin}}<p><a href="/account">Change your password</a></p>{{else}}
+<form class="inline" method="post" action="/admin/password"><input type="hidden" name="email" value="{{.Email}}"><label>New password <input name="password" type="text" required minlength="8" autocomplete="off" autocapitalize="none" spellcheck="false"></label><button>Set password</button></form>
+<form method="post" action="/admin/delete" data-confirm="Remove {{.Name}}? Boxes that only they own will become yours, so their recipes are kept. Their meal plan and grocery list go to the trash folder."><input type="hidden" name="email" value="{{.Email}}"><button class="bad">Remove {{.Name}}</button></form>{{end}}
+</li>{{end}}</ul>
+<form class="panel stack" method="post" action="/admin/users"><h2>Add a person</h2>
+<label>Name <input name="name" required autocomplete="off"></label>
+<label>Email <input name="email" type="email" required autocomplete="off"><small>They sign in with this. Remy doesn't send email.</small></label>
+<label>Starting password <input name="password" type="text" required minlength="8" autocomplete="off" autocapitalize="none" spellcheck="false"><small>At least 8 characters. Pass it on yourself; they can change it on their account page.</small></label>
+<button class="primary">Create account</button></form></div>{{end}}

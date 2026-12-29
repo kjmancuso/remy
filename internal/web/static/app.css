@@ -29,7 +29,7 @@ main { max-width: 74rem; margin: 0 auto; padding: 1.25rem 1rem 6rem }
 .top nav { display: flex; gap: .25rem }
 .top nav a { padding: .5rem .75rem; border-radius: 6px } .top nav a:hover { background: #ffffff1f }
 .top nav [aria-current] { background: #ffffff2e; font-weight: 600 }
-.me { margin-left: auto }
+.me, .people { margin-left: auto } .people + .me { margin-left: 0 } .people[aria-current] { font-weight: 600; text-decoration: underline !important; text-underline-offset: .3em }
 
 button, .button, input, select, textarea { font: inherit; color: inherit }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 6px;
@@ -106,6 +106,7 @@ li.head { font-weight: 700; padding: .9rem 0 .3rem }
 .colors { display: flex; flex-wrap: wrap; gap: .5rem } .colors legend { font-weight: 600; margin-bottom: .25rem } .colors label { display: flex; align-items: center; gap: .4rem; font-weight: 400; padding: .35rem .7rem; border-radius: 6px; border: 1px solid var(--edge); border-left: 8px solid var(--c) } .colors input { margin: 0 }
 .boxlist { display: grid; gap: .5rem } .boxlist li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; background: var(--card); border-top: 5px solid var(--c); border-radius: 6px; padding: .75rem 1rem }
 .boxlist a:first-child { color: inherit; text-decoration: none; flex: 1 1 12rem } .boxlist b, .boxlist span { display: block } .boxlist span { color: var(--soft); font-size: .875rem }
+.people-list { display: grid; gap: .75rem } .people-list small { display: block }
 .members li { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line) } .members small { display: block } .members form { display: flex; gap: .35rem }
 
 .week { display: grid; gap: .6rem } .week > li { background: var(--card); border-radius: 6px; padding: .8rem 1rem; border: 1px solid var(--edge) } .week .today { border: 2px solid var(--green) }

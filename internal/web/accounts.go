@@ -96,31 +96,3 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store
 	}
 	return s.redirect(w, r, "/account", "Password changed. Other devices have been signed out.")
 }
-
-func (s *Server) invitePage(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	inv, err := s.store.Invite(r.PathValue("token"))
-	if err != nil {
-		return err
-	}
-	return s.show(w, r, u, "invite", "Invitation", map[string]any{"Box": inv.Box, "Role": inv.Role, "Inviter": inv.Inviter, "Token": r.PathValue("token")})
-}
-
-func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	token := r.PathValue("token")
-	var inv store.Invite
-	var err error
-	if u != nil {
-		inv, err = s.store.AcceptInvite(token, u)
-	} else {
-		if _, err := s.store.Invite(token); err != nil {
-			return err // before spending time on a password hash
-		}
-		if u, inv, err = s.store.SignUpWithInvite(token, r.FormValue("name"), r.FormValue("email"), r.FormValue("password")); err == nil {
-			err = s.signIn(w, r, u)
-		}
-	}
-	if err != nil {
-		return err
-	}
-	return s.redirect(w, r, "/?box="+inv.Box.ID, "You can now open "+inv.Box.Name+".")
-}

@@ -235,3 +235,50 @@ func (s *Store) SetMember(u *User, boxID, email, role string) error {
 		return s.saveBox(boxID, m)
 	})
 }
+
+// Candidates lists the accounts an owner could still add to a box.
+func (s *Store) Candidates(u *User, boxID string) (out []Member, err error) {
+	err = s.read(func() error {
+		b, err := s.box(u, boxID, Owner)
+		if err != nil {
+			return err
+		}
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		for _, x := range a.Users {
+			if _, member := b.meta.Members[x.Email]; !member {
+				out = append(out, Member{Name: x.Name, Email: x.Email})
+			}
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Member) int { return cmp.Or(foldCompare(a.Name, b.Name), cmp.Compare(a.Email, b.Email)) })
+	return out, err
+}
+
+// AddMember lets an existing account open a box.
+func (s *Store) AddMember(u *User, boxID, email, role string) error {
+	if !validRole(role) {
+		return Invalid("Unknown role.")
+	}
+	return s.write(func() error {
+		b, err := s.box(u, boxID, Owner)
+		if err != nil {
+			return err
+		}
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		x := a.user(cleanEmail(email))
+		if x == nil {
+			return Invalid("Choose a person to add.")
+		}
+		if _, member := b.meta.Members[x.Email]; member {
+			return Invalid(x.Name + " can already open this box.")
+		}
+		return s.saveBox(boxID, b.meta.withMember(x.Email, role))
+	})
+}

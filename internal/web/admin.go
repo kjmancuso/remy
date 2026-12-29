@@ -1,0 +1,40 @@
+package web
+
+import (
+	"net/http"
+
+	"remy/internal/store"
+)
+
+func (s *Server) users(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	users, err := s.store.Users(u)
+	if err != nil {
+		return err
+	}
+	return s.show(w, r, u, "users", "People", users)
+}
+
+func (s *Server) createUser(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	x, err := s.store.CreateUser(u, r.FormValue("name"), r.FormValue("email"), r.FormValue("password"))
+	if err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/admin", x.Name+" can now sign in as "+x.Email+". Give them the password you chose.")
+}
+
+func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	email := r.FormValue("email")
+	if err := s.store.ResetPassword(u, email, r.FormValue("password")); err != nil {
+		return err
+	}
+	s.attempts.reset(email)
+	return s.redirect(w, r, "/admin", "Password changed for "+email+". They have been signed out everywhere.")
+}
+
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	x, err := s.store.DeleteUser(u, r.FormValue("email"))
+	if err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/admin", x.Name+" was removed.")
+}

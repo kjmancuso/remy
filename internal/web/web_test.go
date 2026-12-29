@@ -8,7 +8,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -120,13 +119,24 @@ func TestJourney(t *testing.T) {
 	has(t, kevin.get("/groceries/add?week=2026-01-05", 200), "1 cup flour")
 
 	// Mom joins as a viewer.
-	body, _ = kevin.post("/boxes/grandmas-kitchen/invite", 200, "role", "viewer")
-	link := regexp.MustCompile(`/invite/\w+`).FindString(body)
+	body, _ = kevin.post("/admin/users", 200, "name", "Mom", "email", "mom@example.com", "password", "password1")
+	has(t, body, "Mom can now sign in", "Remove Mom")
+	has(t, kevin.get("/boxes/grandmas-kitchen", 200), `<option value="mom@example.com">`)
+	body, _ = kevin.post("/boxes/grandmas-kitchen/members/add", 200, "email", "mom@example.com", "role", "viewer")
+	has(t, body, "Everyone with an account")
 	mom := newBrowser(t, srv.URL)
-	mom.get(recipe, 200) // redirected to sign in
-	has(t, mom.get(link, 200), "Kevin invited you", "/login?next=/invite/")
-	body, _ = mom.post(link, 200, "name", "Mom", "email", "mom@example.com", "password", "password1")
-	has(t, body, "You can now open Grandma", "Pie")
+	has(t, mom.get(recipe, 200), `action="/login"`)
+	mom.post("/login", 200, "email", "mom@example.com", "password", "password1")
+	body = mom.get("/?box=grandmas-kitchen", 200)
+	has(t, body, "Pie")
+	if strings.Contains(body, `href="/admin"`) {
+		t.Error("Mom is offered the admin page")
+	}
+	mom.get("/admin", 403)
+	mom.post("/admin/users", 403, "name", "X", "email", "x@example.com", "password", "password1")
+	mom.post("/admin/password", 403, "email", "k@example.com", "password", "password1")
+	mom.post("/admin/delete", 403, "email", "k@example.com")
+	mom.post("/boxes/grandmas-kitchen/members/add", 403, "email", "mom@example.com", "role", "owner")
 	if strings.Contains(body, "Add recipe") {
 		t.Error("viewer is offered Add recipe")
 	}
@@ -165,12 +175,16 @@ func TestJourney(t *testing.T) {
 	for _, p := range []string{"/", recipe, recipe + "/photo", "/boxes/grandmas-kitchen/export", "/plan"} {
 		has(t, stranger.get(p, 200), `action="/login"`)
 	}
+	has(t, stranger.get("/admin", 200), `action="/login"`)
 	stranger.get("/invite/nope", 404)
 	for range maxAttempts {
 		stranger.post("/login", 200, "email", "k@example.com", "password", "wrong")
 	}
 	body, _ = stranger.post("/login", 200, "email", "k@example.com", "password", "password1")
 	has(t, body, "Too many attempts")
+	body, _ = kevin.post("/admin/delete", 200, "email", "mom@example.com")
+	has(t, body, "Mom was removed")
+	has(t, mom.get("/", 200), `action="/login"`)
 	kevin.post(recipe+"/delete", 200)
 	kevin.get(recipe, 404)
 }

@@ -79,11 +79,15 @@ func New(st *store.Store) http.Handler {
 	public("POST /setup", s.setup)
 	public("GET /login", s.loginPage)
 	public("POST /login", s.login)
-	public("GET /invite/{token}", s.invitePage)
-	public("POST /invite/{token}", s.acceptInvite)
 	member("POST /logout", s.logout)
 	member("GET /account", s.accountPage)
 	member("POST /account/password", s.changePassword)
+
+	// The store checks that these come from the admin.
+	member("GET /admin", s.users)
+	member("POST /admin/users", s.createUser)
+	member("POST /admin/password", s.resetPassword)
+	member("POST /admin/delete", s.deleteUser)
 
 	member("GET /{$}", s.library)
 	member("GET /recipes/new", s.newRecipe)
@@ -105,7 +109,7 @@ func New(st *store.Store) http.Handler {
 	member("POST /boxes/{id}", s.updateBox)
 	member("POST /boxes/{id}/delete", s.deleteBox)
 	member("POST /boxes/{id}/members", s.setMember)
-	member("POST /boxes/{id}/invite", s.createInvite)
+	member("POST /boxes/{id}/members/add", s.addMember)
 	member("GET /boxes/{id}/export", s.exportBox)
 
 	member("GET /plan", s.plan)
@@ -194,7 +198,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err
 	case errors.Is(err, store.ErrNotFound):
 		code, msg = http.StatusNotFound, "That isn't here. It may have been deleted, or it may not be shared with you."
 	case errors.Is(err, store.ErrForbidden):
-		code, msg = http.StatusForbidden, "You can look at this box, but you can't make that change."
+		code, msg = http.StatusForbidden, "Your account isn't allowed to do that."
 	case errors.As(err, &tooBig):
 		code, msg = http.StatusRequestEntityTooLarge, "That file is too large."
 	default:
