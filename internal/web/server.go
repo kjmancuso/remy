@@ -141,6 +141,13 @@ func (s *Server) handler() http.Handler {
 	member("GET /recipes/{id}/photo", s.photo)
 	member("GET /recipes/{id}/share", s.sharePage)
 	member("GET /recipes/{id}/share/file", s.shareFile)
+	member("POST /recipes/{id}/link", s.makeLink)
+	member("POST /recipes/{id}/link/stop", s.stopLink)
+
+	// Anyone with a link may see these, so they only use what store.Linked returns.
+	public("GET /p/{token}", s.publicPage)
+	public("GET /p/{token}/photo", s.publicPhoto)
+	public("GET /p/{token}/download/{format}", s.publicDownload)
 
 	member("GET /import", s.importPage)
 	member("POST /import/url", s.importURL)
@@ -253,7 +260,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err
 	case errors.As(err, &tooBig):
 		code, msg = http.StatusRequestEntityTooLarge, "That file is too large."
 	default:
-		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		s.log.Error("request failed", "method", r.Method, "path", logPath(r), "err", err)
 	}
 	if rerr := s.render(w, r, u, code, "error", http.StatusText(code), msg); rerr != nil {
 		http.Error(w, msg, code)

@@ -173,7 +173,13 @@ addresses, because boxes recognize people by email.
 
 ## Sharing and importing
 
-- **Another Remy.** **Share** on a recipe's page gives you a code to paste into a
+- **Anyone, with a link.** **Share** on a recipe's page can create a public link.
+  Whoever has it can read, print and download that one recipe without an account,
+  as text or for Paprika or Remy. The page leaves out whose recipe it is, its
+  rating and categories, and its notes unless you include them. It works until you
+  choose **Stop sharing**, or give away or delete the recipe. Only people who can
+  change a recipe can create or stop its link.
+- **Another Remy.** The same page gives you a code to paste into a
   message, or a file, which also carries the photo. The other person adds either
   one on their Import page and gets their own copy. The two servers never need to
   reach each other. Recipe files straight from a box folder or a backup work too.
@@ -181,6 +187,10 @@ addresses, because boxes recognize people by email.
   Some sites block automated requests; add those by hand.
 - **Paprika** exports (`.paprikarecipes`). Boxes can be exported in the same
   format, which is also how to send a whole box to another Remy.
+
+Links work only for people who can reach your Remy. To let them in from the
+internet without opening the rest, have your proxy pass on just these paths:
+`/p/`, `/static/` and `/theme`.
 
 ## Develop
 

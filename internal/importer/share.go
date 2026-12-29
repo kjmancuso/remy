@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,10 +33,12 @@ type shared struct {
 	Photo []byte `json:"photo,omitempty"`
 
 	// These hide the recipe's own fields, so they are neither sent nor read.
-	ID      any `json:"id,omitempty"`
-	GivenBy any `json:"given_by,omitempty"`
-	Created any `json:"created,omitempty"`
-	Updated any `json:"updated,omitempty"`
+	ID        any `json:"id,omitempty"`
+	GivenBy   any `json:"given_by,omitempty"`
+	Created   any `json:"created,omitempty"`
+	Updated   any `json:"updated,omitempty"`
+	Link      any `json:"link,omitempty"`
+	LinkNotes any `json:"link_notes,omitempty"`
 }
 
 func share(r store.Recipe) shared {
@@ -133,4 +136,38 @@ func decodeCode(text string) ([]byte, error) {
 		return nil, errors.New("that recipe is too large")
 	}
 	return b, nil
+}
+
+// Text is a recipe to read, print or paste anywhere.
+func Text(r store.Recipe) string {
+	var sb strings.Builder
+	part := func(heading string, lines ...string) {
+		if text := strings.TrimSpace(strings.Join(lines, "\n")); text != "" {
+			sb.WriteString("\n" + heading + text + "\n")
+		}
+	}
+	sb.WriteString(r.Title + "\n")
+	part("", r.Description)
+	var facts []string
+	for _, f := range [][2]string{{"Serves", r.Servings}, {"Prep", r.PrepTime}, {"Cook", r.CookTime}, {"Total", r.TotalTime},
+		{"Source", strings.TrimSpace(r.Source + " " + r.SourceURL)}} {
+		if f[1] != "" {
+			facts = append(facts, f[0]+": "+f[1])
+		}
+	}
+	part("", facts...)
+	part("INGREDIENTS\n", r.Ingredients...)
+	var steps []string
+	n := 0
+	for _, d := range r.Directions {
+		if !strings.HasSuffix(d, ":") { // not a heading
+			n++
+			d = strconv.Itoa(n) + ". " + d
+		}
+		steps = append(steps, d)
+	}
+	part("DIRECTIONS\n", steps...)
+	part("NOTES\n", r.Notes)
+	part("NUTRITION\n", r.Nutrition)
+	return sb.String()
 }

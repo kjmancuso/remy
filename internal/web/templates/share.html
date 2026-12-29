@@ -1,5 +1,18 @@
 {{define "content"}}{{$r := .D.R}}<div class="narrow stack"><h1>Share {{$r.Title}}</h1>
-<p>Send this recipe to someone who uses another Remy. They add it on their <b>Import</b> page and get their own copy, including your notes and rating. It won't change if you edit yours.</p>
+<section class="stack panel"><h2>As a public link</h2>
+{{if $r.Link}}<p>Anyone with this link can see the recipe and download it, without an account. They see your later edits too. Your notes are {{if $r.LinkNotes}}<b>included</b>{{else}}left out{{end}}.</p>
+<label>Link <input id="link" readonly value="{{.D.URL}}" data-select></label>
+<div class="actions"><button type="button" class="primary" data-copy="link" hidden>Copy link</button><a class="button" href="{{.D.URL}}" target="_blank">See what they see</a>
+{{if $r.CanEdit}}<form method="post" action="/recipes/{{$r.ID}}/link/stop" data-confirm="Stop sharing? The link will stop working for everyone who has it."><button class="bad">Stop sharing</button></form>{{end}}</div>
+{{else if $r.CanEdit}}<p>Anyone with the link can see the recipe and download it, without an account. It never shows whose recipe it is, your rating, categories or anything else in Remy.</p>
+<form class="stack" method="post" action="/recipes/{{$r.ID}}/link">
+{{if $r.Notes}}<label class="check"><input type="checkbox" name="notes" value="1"> <span>Include the notes</span></label>{{end}}
+<button class="primary">Create link</button></form>
+{{else}}<p>Only people who can change this recipe can make a public link to it.</p>{{end}}
+<small>The link only works for people who can reach this Remy.</small>
+</section>
+<h2>To another Remy</h2>
+<p>They add the code or file on their <b>Import</b> page and get their own copy, including your notes and rating. It won't change if you edit yours.</p>
 <section class="stack panel"><h2>As a code</h2>
 <p>Paste it into a message.{{if $r.HasPhoto}} The photo isn't included.{{end}}</p>
 <label>Share code <textarea id="code" class="code" rows="6" readonly data-select>{{.D.Code}}</textarea></label>

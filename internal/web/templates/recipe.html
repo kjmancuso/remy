@@ -5,16 +5,10 @@
     <a class="from" href="/?box={{$r.Box.ID}}">{{$r.Box.Label}}</a>
     <h1>{{$r.Title}}</h1>
     {{with $r.Description}}<p class="desc">{{.}}</p>{{end}}
-    <dl class="facts">
-      {{with $r.Servings}}<div><dt>Serves</dt><dd>{{.}}</dd></div>{{end}}
-      {{with $r.PrepTime}}<div><dt>Prep</dt><dd>{{.}}</dd></div>{{end}}
-      {{with $r.CookTime}}<div><dt>Cook</dt><dd>{{.}}</dd></div>{{end}}
-      {{with $r.TotalTime}}<div><dt>Total</dt><dd>{{.}}</dd></div>{{end}}
-      {{if $r.Rating}}<div><dt>Rating</dt><dd class="stars" role="img" aria-label="{{$r.Rating}} out of 5">{{stars $r.Rating}}</dd></div>{{end}}
-    </dl>
-    {{if or $r.Source $r.SourceURL}}<p class="small">Source: {{if $r.SourceURL}}<a href="{{$r.SourceURL}}" rel="noopener noreferrer" target="_blank">{{or $r.Source $r.SourceURL}}</a>{{else}}{{$r.Source}}{{end}}</p>{{end}}
+    {{template "facts" $r}}
     {{with $r.GivenBy}}<p class="small home">Given by {{.}}</p>{{end}}
     {{with $r.Origin}}<p class="small home">Copied from {{.}}</p>{{end}}
+    {{if $r.Link}}<p class="small home">Anyone with its <a href="/recipes/{{$r.ID}}/share">public link</a> can see this recipe</p>{{end}}
     {{if $r.Categories}}<p class="cats">{{range $r.Categories}}<a href="/?category={{.}}">{{.}}</a>{{end}}</p>{{end}}
   </div>
   {{if $r.HasPhoto}}<img src="/recipes/{{$r.ID}}/photo?v={{$r.Updated.Unix}}" alt="{{$r.Title}}">{{end}}
@@ -32,7 +26,7 @@
   {{if $d.MoveTo}}<details class="pop"><summary class="button">Move</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/move">
     <label>Move into <select name="box">{{template "boxOptions" dict "Boxes" $d.MoveTo "Selected" ""}}</select></label>
     <button class="primary">Move recipe</button></form></details>{{end}}
-  {{if $d.GiveTo}}<details class="pop"><summary class="button">Give</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/give" data-confirm="Give this recipe away? You'll still be able to read and copy it, but only the people who can change that box can edit it or give it back.">
+  {{if $d.GiveTo}}<details class="pop"><summary class="button">Give</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/give" data-confirm="Give this recipe away? You'll still be able to read and copy it, but only the people who can change that box can edit it or give it back.{{if $r.Link}} Its public link will stop working.{{end}}">
     <label>Give to <select name="box" required><option value="">Choose a person</option>{{range $d.GiveTo}}<option value="{{.BoxID}}">{{.Owners}} ({{.BoxName}})</option>{{end}}</select></label>
     <button class="primary">Give recipe</button></form></details>{{end}}
   <a class="button" href="/recipes/{{$r.ID}}/share">Share</a>
@@ -40,19 +34,7 @@
   <button type="button" data-print hidden>Print</button>
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
 </div>
-<div class="body">
-  <section class="ingredients"><h2>Ingredients</h2>
-    <nav class="scale" aria-label="Scale">{{range $d.Scales}}<a href="?scale={{.}}"{{if eq . $d.Scale}} aria-current="true"{{end}}>{{num .}}×</a>{{end}}
-      <form method="get"><input name="scale" type="number" min="0.1" max="100" step="any" value="{{$d.Scale}}" aria-label="Custom scale"></form></nav>
-    <ul>{{range lines $r.Ingredients $d.Scale}}{{if .Heading}}<li class="head">{{.Text}}</li>{{else}}<li><label><input type="checkbox"><span>{{.Text}}</span></label></li>{{end}}{{else}}<li class="head">None listed</li>{{end}}</ul>
-    {{if ne $d.Scale 1.0}}<p class="small">These amounts make {{num $d.Scale}}× the recipe. Amounts in the directions are not scaled.</p>{{end}}
-  </section>
-  <section class="directions"><h2>Directions</h2>
-    <ol>{{range lines $r.Directions 1.0}}{{if .Heading}}<li class="head">{{.Text}}</li>{{else}}<li class="step">{{.Text}}</li>{{end}}{{end}}</ol>
-    {{with $r.Notes}}<h2>Notes</h2><p class="pre">{{.}}</p>{{end}}
-    {{with $r.Nutrition}}<h2>Nutrition</h2><p class="pre">{{.}}</p>{{end}}
-  </section>
-</div>
+{{template "body" $d}}
 </article>
 <div class="timers" aria-live="polite"></div>
 {{end}}

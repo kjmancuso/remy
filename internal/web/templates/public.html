@@ -1,0 +1,23 @@
+{{define "content"}}{{$d := .D}}{{$r := .D.R}}
+<article class="recipe c-green" data-cook>
+<header>
+  <div>
+    <h1>{{$r.Title}}</h1>
+    {{with $r.Description}}<p class="desc">{{.}}</p>{{end}}
+    {{template "facts" $r}}
+  </div>
+  {{if $r.HasPhoto}}<img src="{{$d.Path}}/photo?v={{$r.Updated.Unix}}" alt="{{$r.Title}}">{{end}}
+</header>
+<div class="tools">
+  <button type="button" class="primary" data-print hidden>Print or save as PDF</button>
+  <details class="pop"><summary class="button">Download</summary><div class="menu">
+    <a href="{{$d.Path}}/download/text" download>Plain text</a>
+    <a href="{{$d.Path}}/download/paprika" download>For Paprika</a>
+    <a href="{{$d.Path}}/download/remy" download>For another Remy</a>
+  </div></details>
+  <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
+</div>
+{{template "body" $d}}
+</article>
+<div class="timers" aria-live="polite"></div>
+{{end}}

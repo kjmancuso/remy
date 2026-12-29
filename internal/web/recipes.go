@@ -99,6 +99,8 @@ func (s *Server) editableBoxes(u *store.User) ([]store.Box, error) {
 	return out, err
 }
 
+var scales = []float64{0.5, 1, 2, 3} // offered on a recipe's page
+
 func parseScale(s string) float64 {
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || !(f > 0 && f <= 100) {
@@ -131,7 +133,7 @@ func (s *Server) recipe(w http.ResponseWriter, r *http.Request, u *store.User) e
 	return s.show(w, r, u, "recipe", rec.Title, map[string]any{
 		"GiveTo": giveTo,
 		"MoveTo": moveTo,
-		"R":      rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": []float64{0.5, 1, 2, 3},
+		"R":      rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": scales,
 		"Slots": store.Slots, "Today": time.Now().Format(time.DateOnly),
 	})
 }

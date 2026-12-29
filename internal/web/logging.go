@@ -53,7 +53,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		rec := &recorder{ResponseWriter: w}
 		finished := false
 		defer func() {
-			args := []any{"method", r.Method, "path", r.URL.Path, "status", rec.status, "bytes", rec.bytes,
+			args := []any{"method", r.Method, "path", logPath(r), "status", rec.status, "bytes", rec.bytes,
 				"ms", time.Since(start).Milliseconds(), "ip", clientIP(r)}
 			if f := r.Header.Get("X-Forwarded-For"); f != "" { // set by a proxy, or made up by the client
 				args = append(args, "forwarded_for", f[:min(len(f), 200)])
@@ -78,6 +78,15 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		finished = true
 	})
+}
+
+// logPath is the path of a request without the secret of a public link.
+func logPath(r *http.Request) string {
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/p/"); ok {
+		_, after, _ := strings.Cut(rest, "/")
+		return strings.TrimSuffix("/p/(link)/"+after, "/")
+	}
+	return r.URL.Path
 }
 
 func clientIP(r *http.Request) string {

@@ -29,6 +29,8 @@ type Recipe struct {
 	SourceURL   string    `json:"source_url,omitempty"`
 	Origin      string    `json:"origin,omitempty"`   // box this was first copied from
 	GivenBy     string    `json:"given_by,omitempty"` // name of the person who gave it to this box
+	Link        string    `json:"link,omitempty"`     // secret in the address of its public page, if it has one
+	LinkNotes   bool      `json:"link_notes,omitempty"`
 	Created     time.Time `json:"created"`
 	Updated     time.Time `json:"updated"`
 
@@ -194,6 +196,7 @@ func (s *Store) addRecipe(boxID string, r Recipe, p *Photo) (string, error) {
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	r.ID, r.Updated = newID(), now
+	r.Link, r.LinkNotes = "", false // a copy is private until someone says otherwise
 	if r.Created.IsZero() {
 		r.Created = now
 	}
@@ -232,6 +235,7 @@ func (s *Store) UpdateRecipe(u *User, boxID string, r Recipe, p *Photo, removePh
 			return err
 		}
 		r.Origin, r.GivenBy, r.Created = old.recipe.Origin, old.recipe.GivenBy, old.recipe.Created
+		r.Link, r.LinkNotes = old.recipe.Link, old.recipe.LinkNotes
 		r.Updated = time.Now().UTC().Truncate(time.Second)
 
 		to, slug := s.boxPath(boxID), old.slug
@@ -314,6 +318,7 @@ func (s *Store) GiveRecipe(u *User, id, toBox string) (from string, err error) {
 		from = b.slug
 		given := r.recipe
 		given.GivenBy, given.Updated = u.Name, time.Now().UTC().Truncate(time.Second)
+		given.Link, given.LinkNotes = "", false // whether it is public is now up to them
 		return writeJSON(filepath.Join(s.boxPath(toBox), slug+".json"), given)
 	})
 	return from, err
