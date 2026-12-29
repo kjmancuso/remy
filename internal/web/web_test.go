@@ -101,6 +101,8 @@ func TestJourney(t *testing.T) {
 		kevin.get(p, 200)
 	}
 
+	has(t, kevin.get("/account", 200), "Remy version: ")
+
 	// Groceries, with a pantry staple.
 	kevin.post("/pantry", 200, "name", "Salt")
 	body = kevin.get("/groceries/add?scale=2&recipe="+id, 200)

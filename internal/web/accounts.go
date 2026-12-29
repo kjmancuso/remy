@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"remy/internal/store"
+	"remy/internal/version"
 )
 
 func isHTTPS(r *http.Request) bool {
@@ -77,7 +78,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ *store.User) e
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	return s.show(w, r, u, "account", "Account", nil)
+	return s.show(w, r, u, "account", "Account", version.Current)
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store.User) error {

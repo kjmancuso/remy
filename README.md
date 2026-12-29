@@ -98,6 +98,9 @@ one Remy server per data folder.
 GitHub Actions runs the tests, then builds the image with [ko](https://ko.build).
 Pushing a tag such as `v1.0.0` publishes an image with that tag.
 
+The account page and the startup log show which version is running: the tag, if
+there is one, and the commit. Go records these when it builds from a Git checkout.
+
 ## License
 
 [MIT](LICENSE)

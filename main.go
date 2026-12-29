@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"remy/internal/store"
+	"remy/internal/version"
 	"remy/internal/web"
 )
 
@@ -65,7 +66,7 @@ func run() error {
 		defer cancel()
 		done <- srv.Shutdown(sctx)
 	}()
-	log.Printf("Remy is at http://%s, keeping recipes in %s", *addr, *data)
+	log.Printf("Remy is at http://%s, keeping recipes in %s (version: %s)", *addr, *data, version.Current)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
