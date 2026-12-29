@@ -237,6 +237,21 @@ func TestJourney(t *testing.T) {
 		t.Errorf("Mom reordered Kevin's tabs: %s, were %s", got, kevins)
 	}
 
+	// Mom hides Grandma's box, which Kevin still sees.
+	mom.post("/boxes/grandmas-kitchen/hide", 200, "hide", "true")
+	has(t, mom.get("/boxes", 200), "<h2>Hidden</h2>", `aria-label="Show Grandma&#39;s Kitchen"`)
+	if got := tabs(mom); got != "moms-recipes kevins-recipes" {
+		t.Errorf("Mom's tabs after hiding a box: %s", got)
+	}
+	has(t, mom.get("/?q=nosuchthing", 200), "aren't searched")
+	has(t, mom.get("/?box=grandmas-kitchen", 200), "Show it again", "Pie", `href="/?box=grandmas-kitchen"`)
+	if got := tabs(kevin); got != kevins {
+		t.Errorf("Mom hid a box from Kevin: %s", got)
+	}
+	mom.post("/boxes/grandmas-kitchen/hide", 200, "hide", "false")
+	has(t, mom.get("/", 200), "Pie")
+	mom.post("/boxes/nope/hide", 404)
+
 	// The list view keeps the search, and is remembered until Cards is chosen.
 	has(t, kevin.get("/?q=pie", 200), `data-live`, `id="results"`, `id="view"`, `class="cards"`, `href="/?q=pie&amp;view=list"`)
 	req, _ := http.NewRequest("GET", srv.URL+"/?q=pie&view=list", nil)

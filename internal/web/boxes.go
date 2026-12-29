@@ -39,6 +39,14 @@ func (s *Server) orderBoxes(w http.ResponseWriter, r *http.Request, u *store.Use
 	return nil
 }
 
+// hideBox hides a box from the person asking, or with hide=false shows it again.
+func (s *Server) hideBox(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.HideBox(u, r.PathValue("id"), r.FormValue("hide") != "false"); err != nil {
+		return err
+	}
+	return s.redirect(w, r, backTo(r), "")
+}
+
 func (s *Server) box(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	b, err := s.store.Box(u, r.PathValue("id"))
 	if err != nil {

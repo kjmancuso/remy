@@ -45,6 +45,8 @@ type kitchen struct {
 	Pantry    []string  `json:"pantry"`          // always on hand
 	Boxes     []string  `json:"boxes,omitempty"` // IDs, in the order this person put them
 
+	Hidden []string `json:"hidden,omitempty"` // IDs of boxes this person doesn't want to see
+
 	// See sharedlist.go. Both hold user IDs.
 	SharedWith []string `json:"shared_with,omitempty"` // who may use this grocery list and pantry
 	List       string   `json:"list,omitempty"`        // whose list and pantry this person uses instead

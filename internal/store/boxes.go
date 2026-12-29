@@ -36,6 +36,7 @@ type Box struct {
 	ID      string `json:"-"` // folder name
 	Role    string `json:"-"` // the acting user's role
 	Recipes int    `json:"-"`
+	Hidden  bool   `json:"-"` // by the acting user, for themselves
 }
 
 func (b Box) CanEdit() bool { return b.Role == Owner || b.Role == Editor }
@@ -116,6 +117,9 @@ func (s *Store) createBox(u *User, b Box) (string, error) {
 	b.Members = map[string]string{u.Email: Owner}
 	slug := slugify(b.Name, "box")
 	slug = freeSlug(filepath.Join(s.dir, "boxes"), slug, "")
+	if err := s.forgetHidden(slug); err != nil {
+		return "", err
+	}
 	if err := os.Mkdir(s.boxPath(slug), 0o700); err != nil {
 		return "", err
 	}
@@ -145,7 +149,9 @@ func (s *Store) Boxes(u *User) (out []Box, err error) {
 		}
 		for id := range s.boxes {
 			if b, err := s.box(u, id); err == nil {
-				out = append(out, b.view(b.meta.roleOf(u)))
+				v := b.view(b.meta.roleOf(u))
+				v.Hidden = slices.Contains(k.Hidden, id)
+				out = append(out, v)
 				if _, ok := place[id]; !ok {
 					place[id] = len(k.Boxes)
 				}
@@ -169,6 +175,8 @@ func (s *Store) Boxes(u *User) (out []Box, err error) {
 // OrderBoxes sets the order in which this user, and nobody else, sees the boxes.
 func (s *Store) OrderBoxes(u *User, ids []string) error {
 	return s.editKitchen(u, func(k *kitchen) error {
+		// Boxes left out, such as hidden ones, keep their order after the rest.
+		ids = slices.Concat(ids, k.Boxes)
 		k.Boxes = nil
 		for _, id := range ids {
 			if s.boxes[id] != nil && !slices.Contains(k.Boxes, id) {
@@ -177,6 +185,41 @@ func (s *Store) OrderBoxes(u *User, ids []string) error {
 		}
 		return nil
 	})
+}
+
+// HideBox leaves a box and its recipes out of the library for this user, and
+// nobody else, or brings it back. It can still be opened.
+func (s *Store) HideBox(u *User, id string, hide bool) error {
+	return s.editKitchen(u, func(k *kitchen) error {
+		if _, err := s.box(u, id); err != nil {
+			return err
+		}
+		k.Hidden = slices.DeleteFunc(k.Hidden, func(x string) bool { return x == id || s.boxes[x] == nil })
+		if hide {
+			k.Hidden = append(k.Hidden, id)
+		}
+		return nil
+	})
+}
+
+// forgetHidden makes sure that a new box isn't hidden from those who hid a
+// deleted one with the same ID.
+func (s *Store) forgetHidden(id string) error {
+	a, err := s.loadAccounts()
+	if err != nil {
+		return err
+	}
+	for _, u := range a.Users {
+		k, err := s.loadKitchen(&u)
+		if err != nil || !slices.Contains(k.Hidden, id) {
+			continue // a damaged file shouldn't stop others from making boxes
+		}
+		k.Hidden = slices.DeleteFunc(k.Hidden, func(x string) bool { return x == id })
+		if err := writeJSON(s.kitchenPath(&u), k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Box(u *User, id string) (out Box, err error) {

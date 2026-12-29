@@ -661,3 +661,54 @@ func TestSharedPantry(t *testing.T) {
 	pantry(f.kevin, "oil rice")
 	pantry(f.mom, "oil salt")
 }
+
+func TestHideBox(t *testing.T) {
+	f := setup(t)
+	_, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Pie", Categories: []string{"Dessert"}}, nil)
+	check(t, err)
+	sees := func(u *User, filter Filter, want int) {
+		t.Helper()
+		l, err := f.Recipes(u, filter)
+		check(t, err)
+		if len(l) != want {
+			t.Errorf("%s sees %d recipes with %+v, want %d", u.Name, len(l), filter, want)
+		}
+	}
+	hidden := func(u *User) string {
+		t.Helper()
+		boxes, err := f.Boxes(u)
+		check(t, err)
+		var ids []string
+		for _, b := range boxes {
+			if b.Hidden {
+				ids = append(ids, b.ID)
+			}
+		}
+		return strings.Join(ids, " ")
+	}
+	wantErr(t, f.HideBox(f.mom, "nope", true), ErrNotFound)
+	check(t, f.OrderBoxes(f.mom, []string{f.box, "eves-recipes", "moms-recipes", "kevins-recipes"}))
+	check(t, f.HideBox(f.mom, f.box, true))
+	check(t, f.HideBox(f.mom, f.box, true))
+	if hidden(f.mom) != f.box || hidden(f.kevin) != "" {
+		t.Errorf("hidden: mom %q, kevin %q", hidden(f.mom), hidden(f.kevin))
+	}
+	sees(f.mom, Filter{}, 0)
+	sees(f.mom, Filter{Search: "pie"}, 0)
+	sees(f.mom, Filter{BoxID: f.box}, 1) // when opened
+	sees(f.kevin, Filter{}, 1)
+	if c, _ := f.Categories(f.mom, ""); len(c) != 0 {
+		t.Errorf("categories of a hidden box: %v", c)
+	}
+	check(t, f.HideBox(f.mom, f.box, false))
+	sees(f.mom, Filter{}, 1)
+
+	// A new box that reuses the folder name of a deleted one isn't hidden.
+	check(t, f.HideBox(f.mom, f.box, true))
+	check(t, f.DeleteBox(f.kevin, f.box, "Grandma's Kitchen"))
+	id, err := f.CreateBox(f.kevin, Box{Name: "Grandma's Kitchen"})
+	check(t, err)
+	if id != f.box || hidden(f.mom) != "" {
+		t.Errorf("new box %s, hidden from mom: %q", id, hidden(f.mom))
+	}
+}

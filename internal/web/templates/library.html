@@ -16,7 +16,8 @@
   {{if or (not $d.Box) $d.Box.CanEdit}}<div class="actions"><a class="button" href="/import{{with $d.Box}}?box={{.ID}}{{end}}">Import</a>
   <a class="button primary" href="/recipes/new{{with $d.Box}}?box={{.ID}}{{end}}">Add recipe</a></div>{{end}}
 </div>
-{{with $d.Box}}<p class="about">{{with .Description}}{{.}} {{end}}<a href="/boxes/{{.ID}}">{{if .IsOwner}}Manage this box{{else}}About this box{{end}}</a></p>{{end}}
+{{with $d.Box}}<p class="about">{{with .Description}}{{.}} {{end}}<a href="/boxes/{{.ID}}">{{if .IsOwner}}Manage this box{{else}}About this box{{end}}</a></p>
+{{if .Hidden}}<form class="about actions" method="post" action="/boxes/{{.ID}}/hide"><span>You've hidden this box, so its recipes only show here.</span><button name="hide" value="false">Show it again</button></form>{{end}}{{end}}
 <div id="results">{{if $d.Recipes}}
 <ul class="cards{{if $d.List}} list{{end}}">
 {{range $d.Recipes}}<li class="card c-{{.Box.Color}}" draggable="true" data-id="{{.ID}}" data-box="{{.Box.ID}}" data-verb="{{if .CanEdit}}move{{else}}copy{{end}}"><a href="/recipes/{{.ID}}" draggable="false">
@@ -26,8 +27,8 @@
   <p class="meta">{{if not $d.Box}}<span class="who">{{or .Box.Keeper .Box.Name}}</span>{{end}}{{with .TotalTime}}<span>{{.}}</span>{{end}}{{if .Rating}}<span class="stars" role="img" aria-label="{{.Rating}} out of 5">{{stars .Rating}}</span>{{end}}</p>
 </a></li>{{end}}
 </ul>
-{{else if $d.Filtered}}<p class="empty">Nothing matches. <a href="/{{with $f.BoxID}}?box={{.}}{{end}}">Clear the search</a></p>
+{{else if $d.Filtered}}<p class="empty">Nothing matches. <a href="/{{with $f.BoxID}}?box={{.}}{{end}}">Clear the search</a>{{if $d.SomeHidden}}. <a href="/boxes">Boxes you've hidden</a> aren't searched.{{end}}</p>
 {{else if and $d.Box (not $d.Box.CanEdit)}}<p class="empty">This box has no recipes yet.</p>
-{{else}}<p class="empty">No recipes here yet. Add one by hand, or import from a web page or Paprika.</p>{{end}}</div>
+{{else}}<p class="empty">No recipes here yet. Add one by hand, or import from a web page or Paprika.{{if $d.SomeHidden}} You've also <a href="/boxes">hidden some boxes</a>.{{end}}</p>{{end}}</div>
 <form id="drop" method="post" hidden><input type="hidden" name="box"><input type="hidden" name="stay" value="1"></form>
 {{end}}

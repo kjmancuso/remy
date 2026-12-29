@@ -28,11 +28,19 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) 
 		return err
 	}
 	var current *store.Box
-	total := 0
-	for i := range boxes {
-		total += boxes[i].Recipes
-		if boxes[i].ID == f.BoxID {
+	total, hidden := 0, false
+	var tabs []store.Box
+	for i, b := range boxes {
+		if b.ID == f.BoxID {
 			current = &boxes[i]
+		}
+		if b.Hidden {
+			hidden = true
+		} else {
+			total += b.Recipes
+		}
+		if !b.Hidden || b.ID == f.BoxID { // an open box has a tab
+			tabs = append(tabs, b)
 		}
 	}
 	if f.BoxID != "" && current == nil {
@@ -59,7 +67,7 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) 
 		title = current.Name
 	}
 	return s.show(w, r, u, "library", title, map[string]any{
-		"Boxes": boxes, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f, "Owners": owners,
+		"Boxes": tabs, "SomeHidden": hidden && current == nil, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f, "Owners": owners,
 		"Filtered": f.Search != "" || f.Category != "",
 		"List":     view != nil && view.Value == "list", "CardsURL": viewURL(q, "cards"), "ListURL": viewURL(q, "list"),
 	})

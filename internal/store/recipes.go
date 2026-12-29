@@ -45,7 +45,7 @@ func (r Recipe) CanEdit() bool { return r.Box.CanEdit() }
 type Photo struct{ Full, Thumb []byte }
 
 type Filter struct {
-	BoxID    string // empty means every box
+	BoxID    string // empty means every box the user hasn't hidden
 	Search   string
 	Category string
 	Sort     string // "title" (default), "newest", "rating"
@@ -102,9 +102,13 @@ func (r Recipe) matches(words []string) bool {
 func (s *Store) Recipes(u *User, f Filter) (out []Recipe, err error) {
 	words := strings.Fields(strings.ToLower(f.Search))
 	err = s.read(func() error {
+		k, err := s.loadKitchen(u)
+		if err != nil {
+			return err
+		}
 		for id := range s.boxes {
 			b, err := s.box(u, id)
-			if err != nil || f.BoxID != "" && f.BoxID != id {
+			if err != nil || f.BoxID != "" && f.BoxID != id || f.BoxID == "" && slices.Contains(k.Hidden, id) {
 				continue
 			}
 			box := b.view(b.meta.roleOf(u))
@@ -134,7 +138,8 @@ func (s *Store) Recipes(u *User, f Filter) (out []Recipe, err error) {
 	return out, err
 }
 
-// Categories lists the categories in use, in one box or (boxID "") all of them.
+// Categories lists the categories in use, in one box or (boxID "") all that
+// aren't hidden.
 func (s *Store) Categories(u *User, boxID string) ([]string, error) {
 	recipes, err := s.Recipes(u, Filter{BoxID: boxID})
 	var out []string

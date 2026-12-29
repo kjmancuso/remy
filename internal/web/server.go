@@ -168,6 +168,7 @@ func (s *Server) handler() http.Handler {
 	member("GET /boxes/{id}", s.box)
 	member("POST /boxes/{id}", s.updateBox)
 	member("POST /boxes/{id}/delete", s.deleteBox)
+	member("POST /boxes/{id}/hide", s.hideBox)
 	member("POST /boxes/{id}/members", s.setMember)
 	member("POST /boxes/{id}/members/add", s.addMember)
 	member("GET /boxes/{id}/export", s.exportBox)
