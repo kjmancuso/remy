@@ -22,6 +22,13 @@ document.addEventListener("click", e => {
   for (const d of document.querySelectorAll("details.pop[open]")) if (!d.contains(e.target)) d.open = false;
 });
 
+// Moving a card reloads the page: come back to the same spot in it.
+const keepPlace = () => sessionStorage.setItem("place", JSON.stringify([location.pathname + location.search, scrollY]));
+for (const f of document.querySelectorAll(".flash form")) f.addEventListener("submit", keepPlace);
+const place = JSON.parse(sessionStorage.getItem("place") ?? "null");
+sessionStorage.removeItem("place");
+if (place?.[0] === location.pathname + location.search) scrollTo(0, place[1]);
+
 // Drag a recipe card onto a box's tab to move it there, or to copy it if the
 // recipe is in a box you can only read.
 const drop = document.getElementById("drop");
@@ -69,6 +76,7 @@ if (drop) {
       drop.action = `/recipes/${card.dataset.id}/${card.dataset.verb}`;
       drop.elements.box.value = t.dataset.drop;
       end();
+      keepPlace();
       drop.submit();
     });
   }

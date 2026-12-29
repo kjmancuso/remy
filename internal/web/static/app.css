@@ -66,6 +66,14 @@ label { display: block; font-weight: 600 } label input, label select, label text
 .tab.add { background: none; align-self: center; color: var(--link) }
 @media (prefers-color-scheme: dark) { .tab.c-none[aria-current] { color: #121b17 } }
 
+/* On wider screens the tabs stay in view, so a card can be dragged to them from
+   anywhere on the page. The shadow covers cards passing by at the sides. */
+@media screen and (min-width: 40.01rem) {
+  .tabs { position: sticky; top: 0; z-index: 4; padding-top: .5rem; background: var(--bg); box-shadow: -1rem 0 var(--bg), 1rem 0 var(--bg) }
+  html:has(.tabs) { scroll-padding-top: 6rem }
+  .flash:has(form) { position: fixed; z-index: 6; bottom: 1rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); margin: 0; box-shadow: 0 4px 14px #0005 }
+}
+
 /* While a card is dragged, boxes that can take it say what dropping will do. */
 .dragging .tab:not(.target) { opacity: .4 }
 .tab.target { outline: 2px dashed var(--c); outline-offset: -2px }
