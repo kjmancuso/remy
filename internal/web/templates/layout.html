@@ -27,7 +27,7 @@
   {{end}}
 </header>
 <main id="main">
-{{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
+{{if .Flash}}<div class="flash" role="status"><span>{{.Flash}}</span>{{if .Undo}}<form method="post" action="{{.Undo}}"><input type="hidden" name="box" value="{{.UndoBox}}"><input type="hidden" name="stay" value="1"><button>Undo</button></form>{{end}}</div>{{end}}
 {{with .FlashErr}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
 {{template "content" .}}
 </main>

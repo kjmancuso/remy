@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -163,6 +164,30 @@ func TestJourney(t *testing.T) {
 	has(t, mom.get("/groceries", 200), "Your list is empty")
 	body, _ = mom.post(recipe+"/copy", 200, "box", "moms-recipes")
 	has(t, body, "Copied from Grandma Rose", "/edit")
+
+	// Mom drags the same card onto her box: it is copied, and Undo removes the copy.
+	library := mom.get("/?box=grandmas-kitchen", 200)
+	has(t, library, `data-verb="copy"`, `data-drop="moms-recipes"`)
+	if strings.Contains(library, `data-drop="grandmas-kitchen"`) {
+		t.Error("a box she can't change accepts drops")
+	}
+	mom.post(recipe+"/move", 403, "box", "moms-recipes")
+	body, _ = mom.post(recipe+"/copy", 200, "box", "moms-recipes", "stay", "1")
+	has(t, body, "was copied to Mom, Mom&#39;s recipes", ">Undo<")
+	undo := regexp.MustCompile(`action="(/recipes/\w+/delete)"`).FindStringSubmatch(body)
+	body, _ = mom.post(undo[1], 200, "box", "", "stay", "1")
+	has(t, body, "trash folder")
+
+	// Kevin moves it and changes his mind.
+	has(t, kevin.get("/", 200), `data-verb="move"`)
+	has(t, kevin.get(recipe, 200), "Move into")
+	body, _ = kevin.post(recipe+"/move", 200, "box", "kevins-recipes")
+	has(t, body, "was moved to Kevin, Kevin&#39;s recipes", `action="`+recipe+`/move"`, `name="box" value="grandmas-kitchen"`)
+	body, _ = kevin.post(recipe+"/move", 200, "box", "grandmas-kitchen", "stay", "1")
+	has(t, body, "was moved to Grandma Rose")
+	if strings.Contains(kevin.get("/", 200), ">Undo<") {
+		t.Error("the message outstayed its page")
+	}
 
 	// Export, then import into Mom's box.
 	export := mom.get("/boxes/grandmas-kitchen/export", 200)

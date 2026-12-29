@@ -5,6 +5,14 @@ document.documentElement.classList.add("js");
 for (const f of document.querySelectorAll("form[data-confirm]"))
   f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
 
+for (const f of document.querySelectorAll("form[data-busy]"))
+  f.addEventListener("submit", e => {
+    if (e.defaultPrevented) return;
+    const b = f.querySelector("button");
+    b.disabled = true;
+    b.textContent = f.dataset.busy;
+  });
+
 for (const f of document.querySelectorAll("form[data-autosubmit]"))
   for (const s of f.querySelectorAll("select")) s.addEventListener("change", () => f.requestSubmit());
 
@@ -13,6 +21,58 @@ for (const i of document.querySelectorAll("[data-select]")) i.addEventListener("
 document.addEventListener("click", e => {
   for (const d of document.querySelectorAll("details.pop[open]")) if (!d.contains(e.target)) d.open = false;
 });
+
+// Drag a recipe card onto a box's tab to move it there, or to copy it if the
+// recipe is in a box you can only read.
+const drop = document.getElementById("drop");
+if (drop) {
+  const tabs = [...document.querySelectorAll(".tab[data-drop]")];
+  let card = null;
+  const end = () => {
+    card?.classList.remove("lifted");
+    card = null;
+    document.body.classList.remove("dragging");
+    for (const t of tabs) t.classList.remove("target", "over");
+  };
+  for (const c of document.querySelectorAll(".card[draggable]")) {
+    c.addEventListener("dragstart", e => {
+      card = c;
+      e.dataTransfer.effectAllowed = c.dataset.verb;
+      e.dataTransfer.setData("text/plain", c.querySelector("h2").textContent);
+      // Wait: changing the page during dragstart cancels the drag in Chrome.
+      setTimeout(() => {
+        if (card !== c) return;
+        const targets = tabs.filter(t => t.dataset.drop !== c.dataset.box);
+        if (!targets.length) return;
+        c.classList.add("lifted");
+        document.body.classList.add("dragging");
+        for (const t of targets) {
+          t.dataset.hint = c.dataset.verb === "move" ? "Move here" : "Copy here";
+          t.classList.add("target");
+        }
+      });
+    });
+    c.addEventListener("dragend", end);
+  }
+  for (const t of tabs) {
+    const takes = () => card && t.dataset.drop !== card.dataset.box;
+    t.addEventListener("dragover", e => {
+      if (!takes()) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = card.dataset.verb;
+      t.classList.add("over");
+    });
+    t.addEventListener("dragleave", e => { if (!t.contains(e.relatedTarget)) t.classList.remove("over"); });
+    t.addEventListener("drop", e => {
+      if (!takes()) return;
+      e.preventDefault();
+      drop.action = `/recipes/${card.dataset.id}/${card.dataset.verb}`;
+      drop.elements.box.value = t.dataset.drop;
+      end();
+      drop.submit();
+    });
+  }
+}
 
 // Check off groceries without reloading the page.
 for (const f of document.querySelectorAll("form[data-check]"))
@@ -42,14 +102,20 @@ if (recipe) {
     s.addEventListener("click", e => { if (!e.target.closest("button") && !String(getSelection())) s.classList.toggle("done"); });
 
   // Turn times in the directions into timers. For a range, use the shorter.
-  const re = /\b(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?[\s-]*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/gi;
+  const glyphs = { "½": 1 / 2, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 1 / 4, "¾": 3 / 4 };
+  const num = String.raw`(?:\d+\s+(?:(?:and|&)\s+)?\d+\/\d+|\d+\s*(?:(?:and|&)\s*)?[½⅓⅔¼¾]|\d+\/\d+|[½⅓⅔¼¾]|\d+(?:\.\d+)?)`;
+  const value = s => (s.match(/\d+\/\d+|\d+(?:\.\d+)?|[½⅓⅔¼¾]/g) ?? []).reduce((sum, p) => {
+    const [a, b] = p.split("/");
+    return sum + (glyphs[p] ?? (b ? a / b : Number(a)));
+  }, 0);
+  const re = new RegExp(String.raw`(?<![\w.\/])(${num})(?:\s*(?:-|–|to)\s*${num})?[\s-]*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b`, "gi");
   for (const s of recipe.querySelectorAll(".step")) {
     const text = s.textContent, parts = [];
     let at = 0;
     for (const m of text.matchAll(re)) {
       const unit = m[2][0].toLowerCase();
-      const secs = Number(m[1]) * (unit === "h" ? 3600 : unit === "m" ? 60 : 1);
-      if (!secs) continue;
+      const secs = value(m[1]) * (unit === "h" ? 3600 : unit === "m" ? 60 : 1);
+      if (!(secs > 0 && isFinite(secs))) continue;
       const b = document.createElement("button");
       b.type = "button"; b.className = "time"; b.textContent = m[0]; b.title = "Start a timer";
       b.addEventListener("click", () => startTimer(secs, m[0]));

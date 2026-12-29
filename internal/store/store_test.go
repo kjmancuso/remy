@@ -429,3 +429,30 @@ func TestMigrateAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveRecipe(t *testing.T) {
+	f := setup(t)
+	id, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Pie", Rating: 4}, &Photo{[]byte("f"), []byte("t")})
+	check(t, err)
+	_, err = f.CreateRecipe(f.kevin, "kevins-recipes", Recipe{Title: "Pie"}, nil) // same file name
+	check(t, err)
+	from, err := f.MoveRecipe(f.kevin, id, "kevins-recipes")
+	check(t, err)
+	r, err := f.Recipe(f.kevin, id)
+	check(t, err)
+	if from != f.box || r.Box.ID != "kevins-recipes" || r.Rating != 4 || !r.HasPhoto || r.Origin != "" ||
+		!exists(f.path("kevins-recipes", "pie-2.jpg")) || exists(f.path(f.box, "pie.json")) || exists(f.path(f.box, "pie.jpg")) {
+		t.Errorf("from %q: %+v", from, r)
+	}
+	var inv Invalid
+	if _, err := f.MoveRecipe(f.kevin, id, "kevins-recipes"); !errors.As(err, &inv) {
+		t.Errorf("moved to where it was: %v", err)
+	}
+	// Both boxes have to be ones you can change.
+	_, err = f.MoveRecipe(f.mom, id, "moms-recipes")
+	wantErr(t, err, ErrForbidden)
+	_, err = f.MoveRecipe(f.kevin, id, "moms-recipes")
+	wantErr(t, err, ErrForbidden)
+	_, err = f.MoveRecipe(f.kevin, id, "nowhere")
+	wantErr(t, err, ErrNotFound)
+}

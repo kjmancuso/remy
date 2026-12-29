@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-const number = `(?:\d+\s+\d+/\d+|\d+\s*[½⅓⅔¼¾⅛⅜⅝⅞⅙⅚⅕]|\d+/\d+|[½⅓⅔¼¾⅛⅜⅝⅞⅙⅚⅕]|\d+(?:[.,]\d+)?|\.\d+)`
+// A whole number and a fraction may be joined by "and" or "&".
+const number = `(?:\d+\s+(?:(?i:and|&)\s+)?\d+/\d+|\d+\s*(?:(?i:and|&)\s*)?[½⅓⅔¼¾⅛⅜⅝⅞⅙⅚⅕]|\d+/\d+|[½⅓⅔¼¾⅛⅜⅝⅞⅙⅚⅕]|\d+(?:[.,]\d+)?|\.\d+)`
 
 var (
 	quantityRE = regexp.MustCompile(`^(` + number + `)(?:(\s*[-–—]\s*|\s+to\s+)(` + number + `))?`)

@@ -233,17 +233,11 @@ func (s *Store) UpdateRecipe(u *User, boxID string, r Recipe, p *Photo, removePh
 		r.Origin, r.Created = old.recipe.Origin, old.recipe.Created
 		r.Updated = time.Now().UTC().Truncate(time.Second)
 
-		from, to, slug := s.boxPath(b.slug), s.boxPath(boxID), old.slug
+		to, slug := s.boxPath(boxID), old.slug
 		if boxID != b.slug || r.Title != old.recipe.Title {
 			if base := slugify(r.Title, "recipe"); boxID != b.slug || base != slug {
-				slug = freeSlug(to, base, ".json")
-				// The recipe file goes first: if this is interrupted, the
-				// recipe is still whole and has one copy.
-				for _, ext := range append([]string{".json"}, photoExts...) {
-					err := os.Rename(filepath.Join(from, old.slug+ext), filepath.Join(to, slug+ext))
-					if err != nil && !(ext != ".json" && errors.Is(err, fs.ErrNotExist)) {
-						return err
-					}
+				if slug, err = s.relocate(b, old, boxID, base); err != nil {
+					return err
 				}
 			}
 		}
@@ -259,6 +253,41 @@ func (s *Store) UpdateRecipe(u *User, boxID string, r Recipe, p *Photo, removePh
 		}
 		return s.savePhoto(to, slug, p)
 	})
+}
+
+// relocate moves a recipe's files into a box under a free name based on base.
+func (s *Store) relocate(from *boxDir, r *recipeFile, toBox, base string) (slug string, err error) {
+	src, dst := s.boxPath(from.slug), s.boxPath(toBox)
+	slug = freeSlug(dst, base, ".json")
+	// The recipe file goes first: if this is interrupted, the recipe is still
+	// whole and has one copy.
+	for _, ext := range append([]string{".json"}, photoExts...) {
+		err := os.Rename(filepath.Join(src, r.slug+ext), filepath.Join(dst, slug+ext))
+		if err != nil && !(ext != ".json" && errors.Is(err, fs.ErrNotExist)) {
+			return "", err
+		}
+	}
+	return slug, nil
+}
+
+// MoveRecipe puts a recipe in another box and returns the box it was in. The
+// user must be able to change both.
+func (s *Store) MoveRecipe(u *User, id, toBox string) (from string, err error) {
+	err = s.write(func() error {
+		b, r, err := s.editable(u, id)
+		if err != nil {
+			return err
+		}
+		if _, err := s.box(u, toBox, Owner, Editor); err != nil {
+			return err
+		}
+		if from = b.slug; from == toBox {
+			return Invalid(r.recipe.Title + " is already in that box.")
+		}
+		_, err = s.relocate(b, r, toBox, slugify(r.recipe.Title, "recipe"))
+		return err
+	})
+	return from, err
 }
 
 // DeleteRecipe moves a recipe and its photo to the trash.

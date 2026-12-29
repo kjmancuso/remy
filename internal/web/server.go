@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"remy/internal/backup"
 	"remy/internal/importer"
 	"remy/internal/ingredient"
 	"remy/internal/store"
@@ -40,6 +41,10 @@ type Server struct {
 	pages    map[string]*template.Template
 	assets   string // version of the static files
 	attempts limiter
+	mux      http.Handler
+
+	backups   *backup.Client
+	backingUp sync.Mutex // held during a backup
 
 	// setupCode must be entered to create the first account. It is only ever
 	// written to the log, so that a stranger can't claim a new server first.
@@ -49,10 +54,16 @@ type Server struct {
 
 type handler func(http.ResponseWriter, *http.Request, *store.User) error
 
-func New(st *store.Store) http.Handler { return newServer(st).handler() }
+func New(st *store.Store) *Server {
+	s := newServer(st)
+	s.mux = s.handler()
+	return s
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
 func newServer(st *store.Store) *Server {
-	s := &Server{store: st, fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}, setupCode: rand.Text()[:12]}
+	s := &Server{store: st, backups: backup.NewClient(), fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}, setupCode: rand.Text()[:12]}
 
 	sum := sha256.New()
 	names, _ := fs.Glob(files, "static/*")
@@ -106,6 +117,10 @@ func (s *Server) handler() http.Handler {
 	member("POST /admin/users", s.createUser)
 	member("POST /admin/password", s.resetPassword)
 	member("POST /admin/delete", s.deleteUser)
+	member("GET /admin/backup", s.backupPage)
+	member("POST /admin/backup", s.saveBackup)
+	member("POST /admin/backup/run", s.backUpNow)
+	member("POST /admin/backup/delete", s.deleteBackup)
 
 	member("GET /{$}", s.library)
 	member("GET /recipes/new", s.newRecipe)
@@ -115,6 +130,7 @@ func (s *Server) handler() http.Handler {
 	member("POST /recipes/{id}", s.saveRecipe)
 	member("POST /recipes/{id}/delete", s.deleteRecipe)
 	member("POST /recipes/{id}/copy", s.copyRecipe)
+	member("POST /recipes/{id}/move", s.moveRecipe)
 	member("GET /recipes/{id}/photo", s.photo)
 
 	member("GET /import", s.importPage)
@@ -244,8 +260,16 @@ func localPath(p string) string {
 }
 
 // flash shows a message on the next page. A leading "!" marks an error.
-func (s *Server) flash(w http.ResponseWriter, msg string) {
-	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: url.QueryEscape(msg), Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+func (s *Server) flash(w http.ResponseWriter, msg string) { s.flashUndo(w, msg, "", "") }
+
+// flashUndo also offers an Undo button, which posts box to the path undo.
+func (s *Server) flashUndo(w http.ResponseWriter, msg, undo, box string) {
+	v := url.Values{"msg": {msg}}
+	if undo != "" {
+		v.Set("undo", undo)
+		v.Set("box", box)
+	}
+	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: v.Encode(), Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
 func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to, msg string) error {
@@ -262,6 +286,8 @@ type page struct {
 	User     *store.User
 	Flash    string
 	FlashErr string
+	Undo     string // where the Undo button posts, if there is one
+	UndoBox  string
 	Assets   string
 	D        any
 }
@@ -270,11 +296,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, u *store.User, c
 	p := page{Title: title, User: u, Assets: s.assets, D: data}
 	p.Section, _, _ = strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	if c, err := r.Cookie(flashCookie); err == nil {
-		msg, _ := url.QueryUnescape(c.Value)
+		v, _ := url.ParseQuery(c.Value)
+		msg := v.Get("msg")
 		if e, ok := strings.CutPrefix(msg, "!"); ok {
 			p.FlashErr = e
 		} else {
 			p.Flash = msg
+			if undo := v.Get("undo"); undo != "" {
+				p.Undo, p.UndoBox = localPath(undo), v.Get("box")
+			}
 		}
 		http.SetCookie(w, &http.Cookie{Name: flashCookie, Path: "/", MaxAge: -1})
 	}

@@ -56,9 +56,11 @@ func run() error {
 		return fmt.Errorf("unknown command %q", flag.Arg(0))
 	}
 
-	srv := &http.Server{Addr: *addr, Handler: web.New(st), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	app := web.New(st)
+	srv := &http.Server{Addr: *addr, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go app.RunBackups(ctx)
 	done := make(chan error, 1)
 	go func() {
 		<-ctx.Done()

@@ -110,6 +110,9 @@ spec:
 - **Members** can also change it. An *editor* changes recipes, and an *owner* also
   manages members and can delete the box. Owners add members on the box's page.
 - Removing a person hands boxes only they owned to the admin.
+- To move a recipe, drag its card onto a box's tab, or use **Move** on its page.
+  You need to be able to change both boxes. Dragging a recipe you can only read
+  copies it instead.
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.
 
@@ -119,6 +122,7 @@ Meal plans, grocery lists and pantry staples belong to each person.
 
     data/
       accounts.json                 logins and sessions (keep private)
+      backup.json                   backup settings and key (keep private)
       kitchen/<user>.json           one person's plan, groceries and pantry
       boxes/grandmas-kitchen/
         _box.json                   name, keeper, members
@@ -130,6 +134,21 @@ To back up, copy the folder. You can edit or add files while Remy runs, and the
 changes appear within a second or so. A new recipe only needs a title; Remy adds
 an `id`. A file that isn't valid JSON is skipped and named in the log. Run only
 one Remy server per data folder.
+
+### Backing up to GitHub
+
+Remy can commit the boxes to a **private** GitHub repository, once a day if
+anything changed. The admin sets this up under **People → Backups**: name the
+repository, then add the key that Remy shows to the repository's deploy keys, with
+write access. Remy needs to reach github.com on ports 22 and 443.
+
+A backup holds recipes, photos and who can change each box. It leaves out
+thumbnails, logins, meal plans and groceries. The deploy key is kept in
+`backup.json` in the data folder.
+
+To restore, stop Remy, copy `boxes/` from the repository into the data folder, and
+start it again. If the accounts are gone too, create them with the same email
+addresses, because boxes recognize people by email.
 
 ## Importing
 

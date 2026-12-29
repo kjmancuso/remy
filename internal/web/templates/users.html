@@ -1,4 +1,5 @@
 {{define "content"}}<div class="narrow stack"><h1>People</h1>
+<p><a href="/admin/backup">Backups</a></p>
 <ul class="people-list">{{range .D}}<li class="panel stack">
 <div><b>{{.Name}}</b>{{if .Admin}} (admin){{end}}<small>{{.Email}}, can change {{.Boxes}} box{{if ne .Boxes 1}}es{{end}}</small></div>
 {{if .Admin}}<p><a href="/account">Change your password</a></p>{{else}}

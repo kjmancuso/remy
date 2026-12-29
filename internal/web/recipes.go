@@ -79,8 +79,15 @@ func (s *Server) recipe(w http.ResponseWriter, r *http.Request, u *store.User) e
 	if err != nil {
 		return err
 	}
+	var moveTo []store.Box
+	for _, b := range boxes {
+		if rec.CanEdit() && b.ID != rec.Box.ID {
+			moveTo = append(moveTo, b)
+		}
+	}
 	return s.show(w, r, u, "recipe", rec.Title, map[string]any{
-		"R": rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": []float64{0.5, 1, 2, 3},
+		"MoveTo": moveTo,
+		"R":      rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": []float64{0.5, 1, 2, 3},
 		"Slots": store.Slots, "Today": time.Now().Format(time.DateOnly),
 	})
 }
@@ -193,7 +200,11 @@ func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.store.DeleteRecipe(u, rec.ID); err != nil {
 		return err
 	}
-	return s.redirect(w, r, "/?box="+rec.Box.ID, rec.Title+" was moved to the trash folder.")
+	msg := rec.Title + " was moved to the trash folder."
+	if r.FormValue("stay") != "" { // undoing a copy
+		return s.redirect(w, r, backTo(r), msg)
+	}
+	return s.redirect(w, r, "/?box="+rec.Box.ID, msg)
 }
 
 func (s *Server) copyRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
@@ -205,7 +216,25 @@ func (s *Server) copyRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	if r.FormValue("stay") != "" { // dragged onto a box
+		s.flashUndo(w, rec.Title+" was copied to "+rec.Box.Label()+".", "/recipes/"+id+"/delete", "")
+		return s.redirect(w, r, backTo(r), "")
+	}
 	return s.redirect(w, r, "/recipes/"+id, "This is your copy, in "+rec.Box.Name+". Changing it leaves the original alone.")
+}
+
+func (s *Server) moveRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	id := r.PathValue("id")
+	from, err := s.store.MoveRecipe(u, id, r.FormValue("box"))
+	if err != nil {
+		return err
+	}
+	rec, err := s.store.Recipe(u, id)
+	if err != nil {
+		return err
+	}
+	s.flashUndo(w, rec.Title+" was moved to "+rec.Box.Label()+".", "/recipes/"+id+"/move", from)
+	return s.redirect(w, r, backTo(r), "")
 }
 
 func (s *Server) photo(w http.ResponseWriter, r *http.Request, u *store.User) error {

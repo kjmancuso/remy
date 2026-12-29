@@ -1,0 +1,26 @@
+{{define "backupFields"}}
+<label>Private GitHub repository <input name="repo" value="{{with .}}{{.Repo}}{{end}}" required placeholder="kevin/recipes" autocapitalize="none" spellcheck="false"><small>It can be empty. Remy only touches its “boxes” folder.</small></label>
+<label class="check"><input type="checkbox" name="auto" value="1"{{if or (not .) .Auto}} checked{{end}}> <span>Back up every day, after a first backup by hand</span></label>
+{{if .}}<label class="check"><input type="checkbox" name="new_key" value="1"> <span>Make a new deploy key</span></label>{{end}}
+<details><summary>Use a deploy key I already have</summary><label>Private key <textarea name="key" rows="5" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea><small>Without a passphrase. Otherwise Remy makes a key for you, and its private half never leaves the server.</small></label></details>
+{{end}}
+{{define "content"}}{{$d := .D}}<div class="narrow stack">
+<p><a href="/admin">Back to people</a></p>
+<h1>Backups</h1>
+<p>Remy can keep a copy of every box in a private GitHub repository, with its full history. That covers recipes, photos and who can change each box, but not logins, meal plans or groceries.</p>
+{{with $d.B}}
+<section class="panel stack"><h2>{{.Repo}}</h2>
+{{if .LastError}}<p class="flash bad">The last try, {{day .LastTry.Local "Jan 2 at 3:04 PM"}}, failed. {{.LastError}}</p>{{end}}
+<p>{{if .LastOK.IsZero}}Nothing has been backed up here yet.{{else}}Last backed up {{day .LastOK.Local "Monday, Jan 2 at 3:04 PM"}}. <a href="https://github.com/{{.Repo}}/commit/{{.Commit}}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>{{end}}</p>
+<form method="post" action="/admin/backup/run" data-busy="Backing up…"><button class="primary">Back up now</button></form>
+{{if $d.Shrink}}<form method="post" action="/admin/backup/run" data-busy="Backing up…" data-confirm="Replace the backup with what Remy holds now? The older files stay in the repository's history."><input type="hidden" name="shrink" value="1"><button class="bad">Back up anyway</button></form>{{end}}
+</section>
+<section class="panel stack"><h2>Deploy key</h2>
+{{if $d.Public}}<p>This lets Remy write to {{.Repo}} and nothing else. On GitHub, <a href="https://github.com/{{.Repo}}/settings/keys/new" target="_blank" rel="noopener noreferrer">add a deploy key</a>, paste this in, and tick <b>Allow write access</b>.</p>
+<label>Public key <input readonly value="{{$d.Public}}" data-select></label>
+{{else}}<p>The key can't be read. Make a new one below.</p>{{end}}</section>
+<form class="panel stack" method="post" action="/admin/backup"><h2>Settings</h2>{{template "backupFields" .}}<button class="primary">Save</button></form>
+<form method="post" action="/admin/backup/delete" data-confirm="Turn off backups? Remy forgets the repository and the key. What's already on GitHub stays there."><button class="bad">Turn off backups</button></form>
+{{else}}
+<form class="panel stack" method="post" action="/admin/backup"><h2>Set up</h2>{{template "backupFields" $d.B}}<button class="primary">Save</button></form>
+{{end}}</div>{{end}}

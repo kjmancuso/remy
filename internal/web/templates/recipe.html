@@ -28,6 +28,9 @@
   {{if $d.Boxes}}<details class="pop"><summary class="button">Copy</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/copy">
     <label>Copy into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" ""}}</select></label>
     <button class="primary">Copy recipe</button></form></details>{{end}}
+  {{if $d.MoveTo}}<details class="pop"><summary class="button">Move</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/move">
+    <label>Move into <select name="box">{{template "boxOptions" dict "Boxes" $d.MoveTo "Selected" ""}}</select></label>
+    <button class="primary">Move recipe</button></form></details>{{end}}
   {{if $r.CanEdit}}<a class="button" href="/recipes/{{$r.ID}}/edit">Edit</a>{{end}}
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
 </div>
