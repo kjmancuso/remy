@@ -98,7 +98,7 @@ func TestJourney(t *testing.T) {
 
 	// Pages that take no input all render.
 	for _, p := range []string{"/", "/?q=flour&category=Dessert&sort=rating", recipe + "/edit", "/recipes/new", "/import", "/boxes", "/boxes/grandmas-kitchen",
-		"/plan", "/groceries", "/account", "/static/app.css", "/static/app.js", "/static/manifest.webmanifest"} {
+		"/plan", "/groceries", "/account", "/static/app.css", "/static/app.js", "/static/manifest.webmanifest", "/static/icon.svg", "/static/apple-touch-icon.png"} {
 		kevin.get(p, 200)
 	}
 
