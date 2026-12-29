@@ -1,10 +1,29 @@
 # Remy
 
+[![Build](https://github.com/kjmancuso/remy/actions/workflows/image.yml/badge.svg?branch=main)](https://github.com/kjmancuso/remy/actions/workflows/image.yml?query=branch%3Amain)
+[![Version](https://img.shields.io/github/v/tag/kjmancuso/remy?label=version)](https://github.com/kjmancuso/remy/tags)
+[![Go version](https://img.shields.io/github/go-mod/go-version/kjmancuso/remy)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A recipe manager for a family. Recipes live in boxes: yours, your mother's, the
 ones your grandmother left you. Each box says whose recipes it holds. Everyone
 with an account can read every box, and you choose who can change yours.
 
 ![The recipe library, with a tab for each box](docs/library.png)
+
+## Contents
+
+- [A look around](#a-look-around)
+- [Run it](#run-it)
+  - [In a container](#in-a-container)
+  - [Logs](#logs)
+  - [Health checks](#health-checks)
+- [Boxes, keepers and members](#boxes-keepers-and-members)
+- [The files](#the-files)
+  - [Backing up to GitHub](#backing-up-to-github)
+- [Sharing and importing](#sharing-and-importing)
+- [Develop](#develop)
+- [License](#license)
 
 ## A look around
 
