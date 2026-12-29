@@ -36,7 +36,9 @@ main { max-width: 74rem; margin: 0 auto; padding: 1.25rem 1rem 6rem }
 
 .top { background: var(--brand); display: flex; align-items: center; gap: 1.5rem; padding: 0 1rem; min-height: 3.5rem }
 .top a { color: var(--on-brand); text-decoration: none }
-.brand { color: var(--on-brand); font-size: 1.4rem; font-weight: 700 }
+.brand { display: flex; align-items: flex-end; color: var(--on-brand); font-size: 1.4rem; font-weight: 700; line-height: 1 }
+.brand svg { height: 2.4rem; width: auto; margin-right: .1rem } .brand span { margin-bottom: -.16rem } .brand .pink { fill: #f0a9a0 } .brand .eye { fill: var(--brand) }
+.brand .tail, .brand .whiskers { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round } .brand .tail { stroke: #f0a9a0; stroke-width: 2.6 }
 .top nav { display: flex; gap: .25rem }
 .top nav a { padding: .5rem .75rem; border-radius: 6px } .top nav a:hover { background: #ffffff1f }
 .top nav [aria-current] { background: #ffffff2e; font-weight: 600 }
