@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"remy/internal/store"
 )
@@ -76,17 +78,24 @@ func TestJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(st))
+	app := newServer(st)
+	srv := httptest.NewServer(app.handler())
 	defer srv.Close()
 
 	kevin := newBrowser(t, srv.URL)
 	has(t, kevin.get("/", 200), "Welcome to Remy")
-	kevin.post("/setup", 200, "name", "Kevin", "email", "k@example.com", "password", "password1")
+	body, _ := kevin.post("/setup", 200, "name", "Eve", "email", "eve@example.com", "password", "password1")
+	has(t, body, "setup code isn&#39;t right")
+	kevin.post("/setup", 200, "code", "WRONG", "name", "Eve", "email", "eve@example.com", "password", "password1")
+	if has, _ := st.HasUsers(); has {
+		t.Fatal("created an account without the setup code")
+	}
+	kevin.post("/setup", 200, "code", " "+strings.ToLower(app.setupCode), "name", "Kevin", "email", "k@example.com", "password", "password1")
 	_, at := kevin.post("/boxes", 200, "name", "Grandma's Kitchen", "keeper", "Grandma Rose", "color", "red")
 	if at != "/?box=grandmas-kitchen" {
 		t.Fatalf("landed on %s", at)
 	}
-	body, _ := kevin.post("/recipes", 422, "box", "grandmas-kitchen", "title", " ", "notes", "keep me")
+	body, _ = kevin.post("/recipes", 422, "box", "grandmas-kitchen", "title", " ", "notes", "keep me")
 	has(t, body, "Give the recipe a title", "keep me")
 	body, recipe := kevin.post("/recipes", 200, "box", "grandmas-kitchen", "title", "Pie <script>", "ingredients", "Crust:\r\n1 cup flour\r\n1 tsp salt",
 		"directions", "Mix.\nBake 30 minutes.", "source_url", "javascript:alert(1)", "categories", "Dessert")
@@ -234,4 +243,45 @@ func TestProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.get("/healthz", 200) // recovers without a restart
+}
+
+func TestChangePassword(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newServer(st)
+	srv := httptest.NewServer(app.handler())
+	defer srv.Close()
+	here, there := newBrowser(t, srv.URL), newBrowser(t, srv.URL)
+	here.post("/setup", 200, "code", app.setupCode, "name", "K", "email", "k@example.com", "password", "password1")
+	there.post("/login", 200, "email", "k@example.com", "password", "password1")
+	body, _ := here.post("/account/password", 200, "current", "password1", "password", "password2")
+	has(t, body, "Password changed")
+	has(t, here.get("/account", 200), "Change password") // still signed in
+	has(t, there.get("/account", 200), `action="/login"`)
+}
+
+func TestLimiterIsBounded(t *testing.T) {
+	t.Parallel()
+	l := limiter{seen: map[string][]time.Time{}}
+	start := time.Now()
+	for i := range maxTracked {
+		l.seen[strconv.Itoa(i)] = []time.Time{start.Add(-time.Minute)}
+	}
+	for range maxAttempts {
+		l.allow("victim@example.com")
+	}
+	for i := range 50 {
+		if !l.allow("new" + strconv.Itoa(i)) {
+			t.Fatal("a full table refused a new address")
+		}
+	}
+	if len(l.seen) > maxTracked {
+		t.Errorf("remembers %d addresses", len(l.seen))
+	}
+	if l.allow("victim@example.com") {
+		t.Error("newer addresses pushed out a recent limit")
+	}
 }

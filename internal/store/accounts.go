@@ -23,19 +23,40 @@ type User struct {
 	Email        string `json:"email"`
 	PasswordHash string `json:"password_hash"`
 
-	Admin bool `json:"-"` // the first account; filled in on read
+	Admin bool `json:"-"` // filled in on read
 }
 
 type session struct {
-	Email   string    `json:"email"`
+	UserID  string    `json:"user"` // not the email, which a later account could reuse
 	Expires time.Time `json:"expires"`
 }
 
 // accounts is accounts.json. Sessions are keyed by a hash of their token, so
 // the file does not contain anything that can be used to sign in.
 type accounts struct {
+	AdminID  string             `json:"admin"`
 	Users    []User             `json:"users"`
 	Sessions map[string]session `json:"sessions"`
+}
+
+func (a *accounts) byID(id string) *User {
+	for i := range a.Users {
+		if a.Users[i].ID == id {
+			return &a.Users[i]
+		}
+	}
+	return nil
+}
+
+// verified finds the current record of a user whose password was checked
+// earlier. It fails if the account or its password has changed since, so that
+// a sign-in under way during a password reset can't outlive the reset.
+func (a *accounts) verified(u *User) (*User, error) {
+	now := a.byID(u.ID)
+	if now == nil || now.PasswordHash != u.PasswordHash {
+		return nil, Invalid("Your account was changed while you were signing in. Try again.")
+	}
+	return now, nil
 }
 
 func (a *accounts) user(email string) *User {
@@ -48,9 +69,9 @@ func (a *accounts) user(email string) *User {
 }
 
 // signOut ends every session of a user.
-func (a *accounts) signOut(email string) {
+func (a *accounts) signOut(u *User) {
 	for k, v := range a.Sessions {
-		if v.Email == email {
+		if v.UserID == u.ID {
 			delete(a.Sessions, k)
 		}
 	}
@@ -66,10 +87,23 @@ func (s *Store) loadAccounts() (*accounts, error) {
 	if a.Sessions == nil {
 		a.Sessions = map[string]session{}
 	}
-	if len(a.Users) > 0 {
-		a.Users[0].Admin = true
+	if u := a.byID(a.AdminID); u != nil {
+		u.Admin = true
 	}
 	return a, nil
+}
+
+// migrateAccounts updates an accounts.json from before the admin was recorded
+// and sessions named their user by ID. The first account becomes the admin,
+// and everyone has to sign in again.
+func (s *Store) migrateAccounts() error {
+	a, err := s.loadAccounts()
+	if err != nil || len(a.Users) == 0 || a.AdminID != "" {
+		return err
+	}
+	a.AdminID = a.Users[0].ID
+	clear(a.Sessions)
+	return s.saveAccounts(a)
 }
 
 func (s *Store) saveAccounts(a *accounts) error {
@@ -155,6 +189,7 @@ func (s *Store) Setup(name, email, password string) (u *User, err error) {
 		if _, err := s.createBox(u, firstBox(u)); err != nil {
 			return err
 		}
+		a.AdminID = u.ID
 		return s.saveAccounts(a)
 	})
 	return u, err
@@ -185,7 +220,30 @@ func (s *Store) Authenticate(email, password string) (*User, error) {
 	return u, nil
 }
 
-// SetPassword changes a password and signs the user out everywhere.
+// ChangePassword sets the password of a user returned by Authenticate and signs
+// them out everywhere. It returns the user to sign in again with.
+func (s *Store) ChangePassword(u *User, password string) (now *User, err error) {
+	hash, err := hashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	err = s.write(func() error {
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		if now, err = a.verified(u); err != nil {
+			return err
+		}
+		now.PasswordHash = hash
+		a.signOut(now)
+		return s.saveAccounts(a)
+	})
+	return now, err
+}
+
+// SetPassword changes a password without asking for the old one, for the
+// command line. It signs the user out everywhere.
 func (s *Store) SetPassword(email, password string) error {
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -201,11 +259,13 @@ func (s *Store) SetPassword(email, password string) error {
 			return ErrNotFound
 		}
 		u.PasswordHash = hash
-		a.signOut(u.Email)
+		a.signOut(u)
 		return s.saveAccounts(a)
 	})
 }
 
+// CreateSession signs in a user returned by Authenticate, Setup or
+// ChangePassword.
 func (s *Store) CreateSession(u *User) (string, error) {
 	token, hash := newToken()
 	return token, s.write(func() error {
@@ -213,7 +273,10 @@ func (s *Store) CreateSession(u *User) (string, error) {
 		if err != nil {
 			return err
 		}
-		a.Sessions[hash] = session{u.Email, time.Now().Add(SessionTTL)}
+		if _, err := a.verified(u); err != nil {
+			return err
+		}
+		a.Sessions[hash] = session{u.ID, time.Now().Add(SessionTTL)}
 		return s.saveAccounts(a)
 	})
 }
@@ -226,7 +289,7 @@ func (s *Store) SessionUser(token string) (u *User, err error) {
 		}
 		ses, ok := a.Sessions[hashToken(token)]
 		if ok && time.Now().Before(ses.Expires) {
-			u = a.user(ses.Email)
+			u = a.byID(ses.UserID)
 		}
 		if u == nil {
 			return ErrNotFound

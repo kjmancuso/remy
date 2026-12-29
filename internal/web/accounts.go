@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/subtle"
+	"log"
 	"net/http"
 	"strings"
 
@@ -22,6 +24,12 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, u *store.User) e
 	return nil
 }
 
+func (s *Server) announceSetup() {
+	s.announce.Do(func() {
+		log.Printf("To create the first account, open Remy and enter this setup code: %s", s.setupCode)
+	})
+}
+
 func (s *Server) setupPage(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	has, err := s.store.HasUsers()
 	if err != nil {
@@ -30,10 +38,15 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request, u *store.User
 	if has {
 		return s.redirect(w, r, "/", "")
 	}
+	s.announceSetup()
 	return s.show(w, r, nil, "setup", "Welcome", nil)
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request, _ *store.User) error {
+	code := strings.ToUpper(strings.TrimSpace(r.FormValue("code")))
+	if subtle.ConstantTimeCompare([]byte(code), []byte(s.setupCode)) != 1 {
+		return store.Invalid("That setup code isn't right. It is in Remy's log, and changes each time Remy starts.")
+	}
 	u, err := s.store.Setup(r.FormValue("name"), r.FormValue("email"), r.FormValue("password"))
 	if err != nil {
 		return err
@@ -85,14 +98,15 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store
 	if !s.attempts.allow(u.Email) {
 		return store.Invalid("Too many attempts. Wait 15 minutes and try again.")
 	}
-	if _, err := s.store.Authenticate(u.Email, r.FormValue("current")); err != nil {
+	me, err := s.store.Authenticate(u.Email, r.FormValue("current"))
+	if err != nil {
 		return store.Invalid("Your current password isn't right.")
 	}
 	s.attempts.reset(u.Email)
-	if err := s.store.SetPassword(u.Email, r.FormValue("password")); err != nil {
+	if me, err = s.store.ChangePassword(me, r.FormValue("password")); err != nil {
 		return err
 	}
-	if err := s.signIn(w, r, u); err != nil {
+	if err := s.signIn(w, r, me); err != nil {
 		return err
 	}
 	return s.redirect(w, r, "/account", "Password changed. Other devices have been signed out.")

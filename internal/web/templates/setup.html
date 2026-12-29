@@ -1,7 +1,8 @@
 {{define "content"}}<form class="narrow stack" method="post" action="/setup">
 <h1>Welcome to Remy</h1>
 <p>Create the first account. It will be the admin, who adds everyone else.</p>
-<label>Your name <input name="name" required autocomplete="name" autofocus></label>
+<label>Setup code <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus><small>Remy wrote this in its log when it started, so that only someone who runs the server can do this.</small></label>
+<label>Your name <input name="name" required autocomplete="name"></label>
 <label>Email <input name="email" type="email" required autocomplete="username"></label>
 <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"><small>At least 8 characters.</small></label>
 <button class="primary">Create account</button>

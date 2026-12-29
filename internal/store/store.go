@@ -74,6 +74,10 @@ type boxDir struct {
 	recipes map[string]*recipeFile
 }
 
+// damaged reports whether the box has a _box.json that can't be read, as
+// opposed to being a folder that isn't a box.
+func (b *boxDir) damaged() bool { return !b.ok && b.stamp != (stamp{}) }
+
 type recipeFile struct {
 	slug   string // file name without .json
 	stamp  stamp
@@ -89,6 +93,9 @@ func Open(dir string) (*Store, error) {
 		}
 	}
 	s := &Store{dir: dir, boxes: map[string]*boxDir{}}
+	if err := s.migrateAccounts(); err != nil {
+		log.Printf("accounts: %v", err) // the health check reports this too
+	}
 	return s, s.scan(true)
 }
 

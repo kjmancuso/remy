@@ -26,9 +26,10 @@ The week's meals:
     go build -o remy .
     ./remy
 
-Open http://localhost:8080 and create the first account. That account is
-the admin: its People page adds and removes everyone else and sets their
-passwords. Remy doesn't send email, so pass the passwords on yourself.
+Open http://localhost:8080 and create the first account, using the setup code
+that Remy prints when it starts. That account is the admin: its People page adds
+and removes everyone else and sets their passwords. Remy doesn't send email, so
+pass the passwords on yourself.
 
 | Flag    | Environment | Default          |                              |
 |---------|-------------|------------------|------------------------------|
@@ -36,9 +37,10 @@ passwords. Remy doesn't send email, so pass the passwords on yourself.
 | `-data` | `REMY_DATA` | `data`           | folder that holds everything |
 
 To use Remy from a phone on your home network, run `./remy -addr :8080` and open
-`http://<your computer's address>:8080`. Before putting it on the internet, place
-it behind a proxy that provides HTTPS, such as Caddy, and have the proxy send
-`X-Forwarded-Proto`. "Keep screen on" also needs HTTPS.
+`http://<your computer's address>:8080`. That is plain HTTP, so someone else on
+the network could read passwords as they are sent; HTTPS is better even at home.
+Before putting Remy on the internet, place it behind a proxy that provides HTTPS,
+such as Caddy, and have the proxy send `X-Forwarded-Proto`. "Keep screen on" also needs HTTPS.
 
 Forgotten password: `./remy passwd mom@example.com`
 
@@ -46,9 +48,13 @@ Forgotten password: `./remy passwd mom@example.com`
 
 Each push to `main` publishes an image for amd64 and arm64:
 
-    docker run -d --name remy -p 8080:8080 \
+    docker run -d --name remy -p 127.0.0.1:8080:8080 \
       -e REMY_ADDR=:8080 -e TZ=America/New_York \
       -v remy:/home/nonroot ghcr.io/kjmancuso/remy:latest
+
+`docker logs remy` shows the setup code. This is reachable only from the same
+computer, ready for an HTTPS proxy. To open it to your whole network, use
+`-p 8080:8080`.
 
 Recipes are kept in the `remy` volume. `REMY_ADDR` is needed because Remy
 otherwise listens only inside the container, and `TZ` decides when the meal plan

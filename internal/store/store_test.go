@@ -301,7 +301,7 @@ func TestAdmin(t *testing.T) {
 	check(t, f.ResetPassword(f.kevin, f.mom.Email, "password9"))
 	_, err = f.SessionUser(tok)
 	wantErr(t, err, ErrNotFound)
-	_, err = f.Authenticate(f.mom.Email, "password9")
+	f.mom, err = f.Authenticate(f.mom.Email, "password9")
 	check(t, err)
 
 	// Removing mom keeps her recipes, and her access doesn't outlive her.
@@ -332,5 +332,100 @@ func TestAdmin(t *testing.T) {
 	}
 	if m, _ := filepath.Glob(filepath.Join(f.dir, "trash", "*", "kitchen-*.json")); len(m) != 1 {
 		t.Error("kitchen isn't in the trash")
+	}
+}
+
+// A sign-in that checked the password just before a reset must not produce a
+// session just after it.
+func TestSignInDuringReset(t *testing.T) {
+	f := setup(t)
+	var inv Invalid
+	u, err := f.Authenticate(f.mom.Email, "password1")
+	check(t, err)
+	check(t, f.ResetPassword(f.kevin, f.mom.Email, "password2"))
+	if _, err := f.CreateSession(u); !errors.As(err, &inv) {
+		t.Errorf("signed in with the old password: %v", err)
+	}
+	if _, err := f.ChangePassword(u, "password3"); !errors.As(err, &inv) {
+		t.Errorf("undid the reset: %v", err)
+	}
+	_, err = f.Authenticate(f.mom.Email, "password2")
+	check(t, err)
+}
+
+func TestSessionsDontPassToNewAccount(t *testing.T) {
+	f := setup(t)
+	tok, err := f.CreateSession(f.mom)
+	check(t, err)
+	_, err = f.DeleteUser(f.kevin, f.mom.Email)
+	check(t, err)
+	next, err := f.CreateUser(f.kevin, "Other", f.mom.Email, "password1")
+	check(t, err)
+	var inv Invalid
+	if _, err := f.CreateSession(f.mom); !errors.As(err, &inv) {
+		t.Errorf("the deleted account signed in: %v", err)
+	}
+	// Even a session record that survived belongs to the old ID.
+	a, err := f.loadAccounts()
+	check(t, err)
+	a.Sessions[hashToken(tok)] = session{f.mom.ID, time.Now().Add(time.Hour)}
+	check(t, f.saveAccounts(a))
+	_, err = f.SessionUser(tok)
+	wantErr(t, err, ErrNotFound)
+	_, err = f.CreateSession(next)
+	check(t, err)
+}
+
+func TestDeleteUserWithDamagedBox(t *testing.T) {
+	f := setup(t)
+	path := f.path("moms-recipes", boxFile)
+	good, err := os.ReadFile(path)
+	check(t, err)
+	check(t, os.WriteFile(path, []byte("{"), 0o600))
+	var inv Invalid
+	if _, err := f.DeleteUser(f.kevin, f.mom.Email); !errors.As(err, &inv) || !strings.Contains(err.Error(), "moms-recipes") {
+		t.Errorf("removed someone whose access couldn't be checked: %v", err)
+	}
+	_, err = f.Authenticate(f.mom.Email, "password1") // nothing changed
+	check(t, err)
+	// A folder that isn't a box doesn't get in the way.
+	check(t, os.WriteFile(path, good, 0o600))
+	check(t, os.Mkdir(f.path("photos"), 0o700))
+	_, err = f.DeleteUser(f.kevin, f.mom.Email)
+	check(t, err)
+}
+
+func TestAdminIsRecorded(t *testing.T) {
+	f := setup(t)
+	a, err := f.loadAccounts()
+	check(t, err)
+	a.Users[0], a.Users[1] = a.Users[1], a.Users[0] // as a hand edit might
+	check(t, f.saveAccounts(a))
+	_, err = f.Users(f.kevin)
+	check(t, err)
+	_, err = f.Users(f.mom)
+	wantErr(t, err, ErrForbidden)
+	// Others are turned away before their password is even looked at.
+	_, err = f.CreateUser(f.mom, "X", "x@example.com", "short")
+	wantErr(t, err, ErrForbidden)
+	wantErr(t, f.ResetPassword(f.mom, f.eve.Email, "short"), ErrForbidden)
+}
+
+func TestMigrateAccounts(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	old := `{"users":[{"id":"a1","name":"A","email":"a@example.com"},{"id":"b1","name":"B","email":"b@example.com"}],
+		"sessions":{"` + hashToken("tok") + `":{"email":"a@example.com","expires":"2999-01-01T00:00:00Z"}},"invites":{}}`
+	check(t, os.WriteFile(filepath.Join(dir, "accounts.json"), []byte(old), 0o600))
+	for range 2 { // the second time, there is nothing left to do
+		s, err := Open(dir)
+		check(t, err)
+		_, err = s.SessionUser("tok")
+		wantErr(t, err, ErrNotFound)
+		a, err := s.loadAccounts()
+		check(t, err)
+		if a.AdminID != "a1" || !a.Users[0].Admin || a.Users[1].Admin || a.Users[0].Name != "A" {
+			t.Errorf("accounts: %+v", a)
+		}
 	}
 }

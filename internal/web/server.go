@@ -3,6 +3,7 @@ package web
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -39,12 +40,19 @@ type Server struct {
 	pages    map[string]*template.Template
 	assets   string // version of the static files
 	attempts limiter
+
+	// setupCode must be entered to create the first account. It is only ever
+	// written to the log, so that a stranger can't claim a new server first.
+	setupCode string
+	announce  sync.Once
 }
 
 type handler func(http.ResponseWriter, *http.Request, *store.User) error
 
-func New(st *store.Store) http.Handler {
-	s := &Server{store: st, fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}}
+func New(st *store.Store) http.Handler { return newServer(st).handler() }
+
+func newServer(st *store.Store) *Server {
+	s := &Server{store: st, fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}, setupCode: rand.Text()[:12]}
 
 	sum := sha256.New()
 	names, _ := fs.Glob(files, "static/*")
@@ -62,6 +70,13 @@ func New(st *store.Store) http.Handler {
 		}
 	}
 
+	if has, err := st.HasUsers(); err == nil && !has {
+		s.announceSetup()
+	}
+	return s
+}
+
+func (s *Server) handler() http.Handler {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	mux := http.NewServeMux()
 	static := http.FileServerFS(files)
@@ -318,6 +333,7 @@ type limiter struct {
 const (
 	maxAttempts   = 10
 	attemptWindow = 15 * time.Minute
+	maxTracked    = 10_000 // email addresses remembered at once
 )
 
 // allow records an attempt and reports whether it may go ahead.
@@ -336,8 +352,23 @@ func (l *limiter) allow(key string) bool {
 	if len(l.seen[key]) >= maxAttempts {
 		return false
 	}
+	if _, known := l.seen[key]; !known && len(l.seen) >= maxTracked {
+		l.forgetOldest()
+	}
 	l.seen[key] = append(l.seen[key], now)
 	return true
+}
+
+// forgetOldest drops the address that has been quiet the longest. Refusing new
+// addresses instead would let a flood of made-up ones lock everybody out.
+func (l *limiter) forgetOldest() {
+	oldest, when := "", time.Time{}
+	for k, times := range l.seen {
+		if last := times[len(times)-1]; oldest == "" || last.Before(when) {
+			oldest, when = k, last
+		}
+	}
+	delete(l.seen, oldest)
 }
 
 func (l *limiter) reset(key string) {
