@@ -2,12 +2,15 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -197,4 +200,38 @@ func TestLocalPath(t *testing.T) {
 			t.Errorf("localPath(%q) = %q", in, got)
 		}
 	}
+}
+
+func TestProbes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(st))
+	defer srv.Close()
+	b := newBrowser(t, srv.URL)
+	b.get("/livez", 200)
+	b.get("/healthz", 200) // even before the first account exists
+	if left, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); len(left) > 0 {
+		t.Errorf("left files behind: %v", left)
+	}
+
+	accounts := filepath.Join(dir, "accounts.json")
+	if err := os.WriteFile(accounts, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if body := b.get("/healthz", 503); strings.Contains(body, dir) {
+		t.Errorf("tells strangers too much: %q", body)
+	}
+	b.get("/livez", 200)
+	if err := errors.Join(os.Remove(accounts), os.Rename(filepath.Join(dir, "boxes"), filepath.Join(dir, "gone"))); err != nil {
+		t.Fatal(err)
+	}
+	b.get("/healthz", 503)
+	if err := os.Rename(filepath.Join(dir, "gone"), filepath.Join(dir, "boxes")); err != nil {
+		t.Fatal(err)
+	}
+	b.get("/healthz", 200) // recovers without a restart
 }

@@ -72,6 +72,9 @@ func New(st *store.Store) http.Handler {
 		static.ServeHTTP(w, r)
 	})
 
+	mux.HandleFunc("GET /livez", livez)
+	mux.HandleFunc("GET /healthz", s.healthz)
+
 	public := func(pattern string, h handler) { mux.Handle(pattern, s.handle(h, false, maxForm)) }
 	member := func(pattern string, h handler) { mux.Handle(pattern, s.handle(h, true, maxForm)) }
 

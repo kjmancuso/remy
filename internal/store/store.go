@@ -91,6 +91,22 @@ func Open(dir string) (*Store, error) {
 	return s, s.scan(true)
 }
 
+// Check reports whether the data folder can be read and written. It does not
+// wait for other work in progress, so a long import can't make it time out.
+func (s *Store) Check() error {
+	if _, err := os.ReadDir(filepath.Join(s.dir, "boxes")); err != nil {
+		return err
+	}
+	if _, err := s.loadAccounts(); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(s.dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Close(), os.Remove(f.Name()))
+}
+
 func (s *Store) boxPath(slug string) string { return filepath.Join(s.dir, "boxes", slug) }
 
 // scan brings the cache up to date with the files.

@@ -56,6 +56,46 @@ moves to the next day. To set a forgotten password:
 
     docker exec -i remy /ko-app/remy passwd mom@example.com
 
+### Health checks
+
+| Path       | Answers 200 when                              | Use it for         |
+|------------|-----------------------------------------------|--------------------|
+| `/livez`   | the process is responding                     | liveness           |
+| `/healthz` | the data folder can also be read and written  | readiness, uptime  |
+
+Neither needs a sign-in. A failing `/healthz` answers 503 and logs the reason.
+In a Kubernetes Deployment:
+
+```yaml
+spec:
+  replicas: 1            # only one Remy may use a data folder
+  strategy:
+    type: Recreate       # stop the old one before starting the new one
+  template:
+    spec:
+      securityContext:
+        fsGroup: 65532   # lets Remy write to the volume
+      containers:
+        - name: remy
+          image: ghcr.io/kjmancuso/remy:latest
+          env:
+            - name: REMY_ADDR
+              value: ":8080"
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet: {path: /livez, port: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          volumeMounts:
+            - name: data
+              mountPath: /home/nonroot
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: remy
+```
+
 ## Boxes, keepers and members
 
 - The **keeper** is whose recipes they are. It is only a name, so a grandparent
