@@ -183,9 +183,73 @@ if (row) {
   });
 }
 
-// Check off groceries without reloading the page.
-for (const f of document.querySelectorAll("form[data-check]"))
-  f.addEventListener("submit", async e => {
+// Drag a planned meal to another day.
+const moveMeal = document.getElementById("move-meal");
+if (moveMeal) {
+  let meal = null;
+  for (const m of document.querySelectorAll("[data-meal]")) {
+    m.addEventListener("dragstart", e => {
+      meal = m;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", m.querySelector("a, span").textContent);
+      setTimeout(() => { if (meal === m) m.classList.add("lifted"); }); // as for cards
+    });
+    m.addEventListener("dragend", () => {
+      meal = null;
+      m.classList.remove("lifted");
+      document.querySelector("[data-date].over")?.classList.remove("over");
+    });
+  }
+  for (const d of document.querySelectorAll("[data-date]")) {
+    const takes = () => meal && !d.contains(meal);
+    d.addEventListener("dragover", e => {
+      if (!takes()) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      d.classList.add("over");
+    });
+    d.addEventListener("dragleave", e => { if (!d.contains(e.relatedTarget)) d.classList.remove("over"); });
+    d.addEventListener("drop", e => {
+      if (!takes()) return;
+      e.preventDefault();
+      moveMeal.action = `/plan/${meal.dataset.meal}/move`;
+      moveMeal.elements.date.value = d.dataset.date;
+      keepPlace();
+      moveMeal.submit();
+    });
+  }
+}
+
+const list = document.getElementById("list");
+if (list) {
+  let changes = 0, saving = 0;
+  // Show what other people did to the list, unless something here changed
+  // meanwhile: then the answer may be out of date.
+  const refresh = async () => {
+    const at = changes;
+    if (saving) return;
+    try {
+      const res = await fetch("/groceries");
+      if (!res.ok) return;
+      const fresh = new DOMParser().parseFromString(await res.text(), "text/html").getElementById("list");
+      if (at !== changes) return;
+      // Signed out, or the sharing began or ended: the rest of the page is wrong too.
+      if (fresh?.hasAttribute("data-shared") !== list.hasAttribute("data-shared")) { location.reload(); return; }
+      if (fresh.innerHTML === list.innerHTML) return;
+      const focused = list.contains(document.activeElement) && document.activeElement.form?.getAttribute("action");
+      list.replaceChildren(...fresh.childNodes);
+      if (focused) list.querySelector(`form[action="${focused}"] button`)?.focus();
+    } catch {} // offline: try again later
+  };
+  if (list.hasAttribute("data-shared")) {
+    setInterval(() => { if (!document.hidden) refresh(); }, 20000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  }
+
+  // Check off groceries without reloading the page.
+  list.addEventListener("submit", async e => {
+    const f = e.target;
+    if (!f.matches("form[data-check]")) return;
     e.preventDefault();
     const field = f.elements.checked, on = field.value === "true";
     const show = v => {
@@ -194,15 +258,21 @@ for (const f of document.querySelectorAll("form[data-check]"))
       field.value = String(!v);
     };
     const body = new URLSearchParams(new FormData(f));
+    changes++; saving++;
     show(on);
+    let gone = false;
     try {
       const res = await fetch(f.action, { method: "POST", body });
-      if (!res.ok || !new URL(res.url).pathname.startsWith("/groceries")) throw new Error(res.status);
+      gone = res.status === 404; // someone else cleared it
+      if (!gone && (!res.ok || !new URL(res.url).pathname.startsWith("/groceries"))) throw new Error(res.status);
     } catch {
       show(!on);
       alert("That wasn't saved. Check your connection and try again.");
     }
+    saving--;
+    if (gone) refresh();
   });
+}
 
 const recipe = document.querySelector("[data-cook]");
 if (recipe) {

@@ -78,6 +78,13 @@ func (s *Server) deleteMeal(w http.ResponseWriter, r *http.Request, u *store.Use
 	return s.redirect(w, r, backTo(r), "")
 }
 
+func (s *Server) moveMeal(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.MoveMeal(u, r.PathValue("id"), r.FormValue("date")); err != nil {
+		return err
+	}
+	return s.redirect(w, r, backTo(r), "")
+}
+
 type aisle struct {
 	Name  string
 	Items []store.Grocery
@@ -89,6 +96,10 @@ func (s *Server) groceries(w http.ResponseWriter, r *http.Request, u *store.User
 		return err
 	}
 	pantry, err := s.store.Pantry(u)
+	if err != nil {
+		return err
+	}
+	sharing, err := s.store.ListSharing(u)
 	if err != nil {
 		return err
 	}
@@ -109,7 +120,7 @@ func (s *Server) groceries(w http.ResponseWriter, r *http.Request, u *store.User
 			aisles = append(aisles, a)
 		}
 	}
-	return s.show(w, r, u, "groceries", "Groceries", map[string]any{"Aisles": aisles, "Checked": checked, "Pantry": pantry})
+	return s.show(w, r, u, "groceries", "Groceries", map[string]any{"Aisles": aisles, "Checked": checked, "Pantry": pantry, "Sharing": sharing})
 }
 
 type choice struct {
@@ -221,6 +232,38 @@ func (s *Server) clearGroceries(w http.ResponseWriter, r *http.Request, u *store
 		return err
 	}
 	return s.redirect(w, r, "/groceries", "")
+}
+
+func (s *Server) shareList(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.ShareList(u, r.FormValue("email")); err != nil {
+		return err
+	}
+	s.event(u, "offered to share a grocery list", "email", r.FormValue("email"))
+	return s.redirect(w, r, "/groceries", "Shared. They can join from their own Groceries page.")
+}
+
+func (s *Server) stopSharingList(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.StopSharingList(u, r.FormValue("email")); err != nil {
+		return err
+	}
+	s.event(u, "stopped sharing a grocery list", "email", r.FormValue("email"))
+	return s.redirect(w, r, "/groceries", "Your list is no longer shared with them.")
+}
+
+func (s *Server) joinList(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.JoinList(u, r.FormValue("email")); err != nil {
+		return err
+	}
+	s.event(u, "joined a grocery list", "email", r.FormValue("email"))
+	return s.redirect(w, r, "/groceries", "You now shop from the same list.")
+}
+
+func (s *Server) leaveList(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.LeaveList(u, r.FormValue("email")); err != nil {
+		return err
+	}
+	s.event(u, "left or turned down a grocery list", "email", r.FormValue("email"))
+	return s.redirect(w, r, "/groceries", "This is your own list.")
 }
 
 func (s *Server) addPantry(w http.ResponseWriter, r *http.Request, u *store.User) error {

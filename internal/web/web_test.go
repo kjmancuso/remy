@@ -134,6 +134,13 @@ func TestJourney(t *testing.T) {
 	has(t, body, "Monday", "Jan 5", "Shop for this week", recipe)
 	has(t, kevin.get("/groceries/add?week=2026-01-05", 200), "1 cup flour")
 
+	meal := regexp.MustCompile(`data-meal="(\w+)"`).FindStringSubmatch(body)[1]
+	kevin.post("/plan/"+meal+"/move", 200, "date", "2026-01-09")
+	body = kevin.get("/plan?week=2026-01-05", 200)
+	if at := strings.Index(body, `data-meal="`+meal); at < strings.Index(body, `data-date="2026-01-09"`) || at > strings.Index(body, `data-date="2026-01-10"`) {
+		t.Error("the meal isn't on the day it was moved to")
+	}
+
 	// Mom gets an account, and can read everything but change only her box.
 	body, _ = kevin.post("/admin/users", 200, "name", "Mom", "email", "mom@example.com", "password", "password1")
 	has(t, body, "Mom can now sign in", "Remove Mom")
@@ -193,6 +200,21 @@ func TestJourney(t *testing.T) {
 	if strings.Contains(kevin.get("/", 200), ">Undo<") {
 		t.Error("the message outstayed its page")
 	}
+
+	// Mom joins Kevin's grocery list, then leaves it.
+	body, _ = kevin.post("/groceries/share", 200, "email", "mom@example.com")
+	has(t, body, "joined yet")
+	body = mom.get("/groceries", 200)
+	has(t, body, "wants to share a grocery list")
+	if strings.Contains(body, "lemons") {
+		t.Error("Mom sees the list before joining")
+	}
+	body, _ = mom.post("/groceries/join", 200, "email", "k@example.com")
+	has(t, body, "This is Kevin’s list", "<b>lemons</b> 3", "data-shared", `aria-label="Remove Salt"`, "shares these")
+	mom.post("/groceries", 200, "text", "2 lemons")
+	has(t, kevin.get("/groceries", 200), "<b>lemons</b> 5", "Shared with Mom")
+	body, _ = mom.post("/groceries/leave", 200, "email", "k@example.com")
+	has(t, body, "Your list is empty")
 
 	// Mom puts Grandma's box first. Kevin's tabs stay as they were.
 	tabs := func(b *browser) string {

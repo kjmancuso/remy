@@ -1,8 +1,9 @@
 {{define "content"}}{{$d := .D}}<h1>Meal plan</h1>
 <div class="bar"><div class="actions"><a class="button" href="/plan?week={{$d.Prev}}">Previous week</a><a class="button" href="/plan">This week</a><a class="button" href="/plan?week={{$d.Next}}">Next week</a></div>
 {{if $d.HasRecipes}}<a class="button primary" href="/groceries/add?week={{$d.Week}}">Shop for this week</a>{{end}}</div>
-<ol class="week">{{range $d.Days}}<li{{if .Today}} class="today"{{end}}><h2>{{day .Date "Monday"}} <small>{{day .Date "Jan 2"}}{{if .Today}}, today{{end}}</small></h2>
-<ul>{{range .Meals}}<li><small>{{.Slot}}</small>{{if .RecipeID}}<a href="/recipes/{{.RecipeID}}">{{.Title}}</a>{{else}}<span>{{.Title}}</span>{{end}}<form method="post" action="/plan/{{.ID}}/delete"><button class="x" aria-label="Remove {{.Title}}">×</button></form></li>{{else}}<li class="none">Nothing planned</li>{{end}}</ul></li>{{end}}</ol>
+<ol class="week">{{range $d.Days}}<li data-date="{{.Key}}"{{if .Today}} class="today"{{end}}><h2>{{day .Date "Monday"}} <small>{{day .Date "Jan 2"}}{{if .Today}}, today{{end}}</small></h2>
+<ul>{{range .Meals}}<li draggable="true" data-meal="{{.ID}}"><small>{{.Slot}}</small>{{if .RecipeID}}<a href="/recipes/{{.RecipeID}}" draggable="false">{{.Title}}</a>{{else}}<span>{{.Title}}</span>{{end}}<form method="post" action="/plan/{{.ID}}/delete"><button class="x" aria-label="Remove {{.Title}}">×</button></form></li>{{else}}<li class="none">Nothing planned</li>{{end}}</ul></li>{{end}}</ol>
+<form id="move-meal" method="post" hidden><input type="hidden" name="date"></form>
 <form class="panel planadd" method="post" action="/plan"><h2>Add a meal</h2><div class="row">
 <label>Day <select name="date">{{range $d.Days}}<option value="{{.Key}}"{{if .Today}} selected{{end}}>{{day .Date "Mon, Jan 2"}}</option>{{end}}</select></label>
 <label>Meal <select name="slot">{{range $d.Slots}}<option{{if eq . "Dinner"}} selected{{end}}>{{.}}</option>{{end}}</select></label>

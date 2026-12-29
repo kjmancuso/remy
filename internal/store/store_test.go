@@ -544,3 +544,120 @@ func TestOrderBoxes(t *testing.T) {
 		t.Errorf("after deleting a box: %s", got)
 	}
 }
+
+func TestMoveMeal(t *testing.T) {
+	f := setup(t)
+	check(t, f.AddMeal(f.mom, Meal{Date: "2026-01-06", Slot: "Dinner", Title: "Soup"}))
+	m, err := f.Meals(f.mom, "2026-01-05", "2026-01-12")
+	check(t, err)
+	wantErr(t, f.MoveMeal(f.kevin, m[0].ID, "2026-01-08"), ErrNotFound) // not his plan
+	var inv Invalid
+	if err := f.MoveMeal(f.mom, m[0].ID, "someday"); !errors.As(err, &inv) {
+		t.Errorf("bad date: %v", err)
+	}
+	check(t, f.MoveMeal(f.mom, m[0].ID, "2026-01-08"))
+	m, err = f.Meals(f.mom, "2026-01-05", "2026-01-12")
+	check(t, err)
+	if len(m) != 1 || m[0].Date != "2026-01-08" || m[0].Slot != "Dinner" {
+		t.Errorf("after moving: %+v", m)
+	}
+}
+
+func TestSharedList(t *testing.T) {
+	f := setup(t)
+	var inv Invalid
+	refused := func(what string, err error) {
+		t.Helper()
+		if !errors.As(err, &inv) {
+			t.Errorf("%s: got error %v", what, err)
+		}
+	}
+	add := func(u *User, text string) {
+		t.Helper()
+		check(t, f.AddGroceries(u, []GroceryLine{{text, ""}}))
+	}
+	size := func(u *User, want int) []Grocery {
+		t.Helper()
+		g, err := f.Groceries(u)
+		check(t, err)
+		if len(g) != want {
+			t.Errorf("%s has %d items, want %d: %+v", u.Name, len(g), want, g)
+		}
+		return g
+	}
+	add(f.kevin, "2 onions")
+	add(f.mom, "1 onion")
+	add(f.mom, "salt")
+
+	refused("joined uninvited", f.JoinList(f.mom, f.kevin.Email))
+	refused("shared with himself", f.ShareList(f.kevin, f.kevin.Email))
+	check(t, f.ShareList(f.kevin, f.mom.Email))
+	size(f.mom, 2) // an offer changes nothing
+	size(f.kevin, 1)
+
+	check(t, f.JoinList(f.mom, f.kevin.Email))
+	g := size(f.kevin, 2)
+	if g[0].Quantity != 3 {
+		t.Errorf("onions weren't summed: %+v", g[0])
+	}
+	check(t, f.CheckGrocery(f.mom, g[0].ID, true))
+	if g = size(f.kevin, 2); !g[0].Checked {
+		t.Error("Kevin doesn't see what Mom checked off")
+	}
+	size(f.eve, 0)
+
+	refused("shared someone else's list", f.ShareList(f.mom, f.eve.Email))
+	check(t, f.ShareList(f.eve, f.kevin.Email))
+	refused("left Mom without her list", f.JoinList(f.kevin, f.eve.Email))
+	sh, err := f.ListSharing(f.kevin)
+	check(t, err)
+	if len(sh.With) != 1 || !sh.With[0].Joined || len(sh.Invites) != 1 || len(sh.Candidates) != 1 || sh.Owner != nil {
+		t.Errorf("Kevin's sharing: %+v", sh)
+	}
+
+	// Taken back, and offered again: she isn't on it until she says so.
+	check(t, f.StopSharingList(f.kevin, f.mom.Email))
+	size(f.mom, 0)
+	size(f.kevin, 2)
+	check(t, f.ShareList(f.kevin, f.mom.Email))
+	size(f.mom, 0)
+
+	// When the owner of a list is removed, the others get their own back.
+	check(t, f.JoinList(f.kevin, f.eve.Email))
+	size(f.eve, 2)
+	_, err = f.DeleteUser(f.kevin, f.eve.Email)
+	check(t, err)
+	add(f.kevin, "milk")
+	size(f.kevin, 1)
+}
+
+func TestSharedPantry(t *testing.T) {
+	f := setup(t)
+	pantry := func(u *User, want string) {
+		t.Helper()
+		p, err := f.Pantry(u)
+		check(t, err)
+		if got := strings.Join(p, " "); got != want {
+			t.Errorf("%s's pantry: %q, want %q", u.Name, got, want)
+		}
+	}
+	check(t, f.AddPantry(f.kevin, "Salt"))
+	check(t, f.AddPantry(f.mom, "salt"))
+	check(t, f.AddPantry(f.mom, "oil"))
+	check(t, f.ShareList(f.kevin, f.mom.Email))
+	pantry(f.kevin, "Salt") // an offer changes nothing
+	pantry(f.mom, "oil salt")
+
+	check(t, f.JoinList(f.mom, f.kevin.Email))
+	pantry(f.kevin, "oil Salt")
+	check(t, f.AddPantry(f.mom, "rice"))
+	check(t, f.DeletePantry(f.mom, "Salt"))
+	pantry(f.kevin, "oil rice")
+	pantry(f.mom, "oil rice")
+	pantry(f.eve, "")
+
+	// Afterwards the household keeps its pantry and she has her earlier one.
+	check(t, f.LeaveList(f.mom, f.kevin.Email))
+	pantry(f.kevin, "oil rice")
+	pantry(f.mom, "oil salt")
+}

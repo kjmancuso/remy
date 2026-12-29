@@ -144,6 +144,14 @@ spec:
 
 Meal plans, grocery lists, pantry staples and the order of the tabs belong to each person.
 
+- Drag a planned meal to another day of the week to move it.
+- To shop from one grocery list, choose a person under **Shop together** on the
+  Groceries page. Once they join, their items move to your list, and both of you
+  can add, check off and clear items. Either of you can end it, and the list stays
+  with whoever shared it. You share
+  pantry staples too: theirs are added to yours, and they get their earlier ones
+  back if the sharing ends. Meal plans stay separate.
+
 ## The files
 
     data/
