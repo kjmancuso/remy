@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"errors"
+	"html"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -229,6 +230,54 @@ func TestJourney(t *testing.T) {
 	has(t, mom.get(gift, 200), "Given by Kevin", gift+"/edit")
 	kevin.get(gift+"/edit", 403)
 	mom.post(gift+"/delete", 200)
+
+	// Mom shares Grandma's pie, which she can only read, and Kevin's cousin adds
+	// it to another Remy, once from the code and once from the file.
+	st2, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app2 := newServer(st2)
+	srv2 := httptest.NewServer(app2.handler())
+	defer srv2.Close()
+	cousin := newBrowser(t, srv2.URL)
+	cousin.post("/setup", 200, "code", app2.setupCode, "name", "Cousin", "email", "c@example.com", "password", "password1")
+	has(t, mom.get(recipe, 200), `href="`+recipe+`/share"`)
+	code := regexp.MustCompile(`remy1:[^<]+`).FindString(mom.get(recipe+"/share", 200))
+	upload := func(kv ...string) (string, string) {
+		var form bytes.Buffer
+		mw := multipart.NewWriter(&form)
+		_ = mw.WriteField("box", "cousins-recipes")
+		if kv[0] == "file" {
+			fw, _ := mw.CreateFormFile("file", "Pie.remy.json")
+			_, _ = io.WriteString(fw, kv[1])
+		} else {
+			_ = mw.WriteField(kv[0], kv[1])
+		}
+		mw.Close()
+		req, _ := http.NewRequest("POST", srv2.URL+"/import/shared", &form)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Referer", srv2.URL+"/import")
+		return cousin.do(req, 200)
+	}
+	for _, in := range [][]string{{"code", html.UnescapeString(code)}, {"file", mom.get(recipe+"/share/file", 200)}} {
+		body, at = upload(in...)
+		has(t, body, "This copy is yours", "Pie &lt;script&gt;", "1 cup flour", "Copied from Grandma Rose", "/edit")
+		if at == recipe {
+			t.Error("the shared recipe kept its ID")
+		}
+		if strings.Contains(body, `href="javascript:`) {
+			t.Error("a shared recipe brought an unsafe link")
+		}
+	}
+	body, at = upload("code", "nonsense")
+	has(t, body, "Import failed: there is no share code")
+	if at != "/import" {
+		t.Errorf("a bad code landed on %s", at)
+	}
+	if strings.Contains(newBrowser(t, srv.URL).get(recipe+"/share/file", 200), "flour") {
+		t.Error("shared with someone who isn't signed in")
+	}
 
 	// Export, then import into Mom's box.
 	export := mom.get("/boxes/grandmas-kitchen/export", 200)

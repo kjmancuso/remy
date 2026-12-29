@@ -170,11 +170,16 @@ To restore, stop Remy, copy `boxes/` from the repository into the data folder, a
 start it again. If the accounts are gone too, create them with the same email
 addresses, because boxes recognize people by email.
 
-## Importing
+## Sharing and importing
 
+- **Another Remy.** **Share** on a recipe's page gives you a code to paste into a
+  message, or a file, which also carries the photo. The other person adds either
+  one on their Import page and gets their own copy. The two servers never need to
+  reach each other. Recipe files straight from a box folder or a backup work too.
 - **Web pages** that publish schema.org recipe data, as most recipe sites do.
   Some sites block automated requests; add those by hand.
-- **Paprika** exports (`.paprikarecipes`). Boxes can be exported in the same format.
+- **Paprika** exports (`.paprikarecipes`). Boxes can be exported in the same
+  format, which is also how to send a whole box to another Remy.
 
 ## Develop
 

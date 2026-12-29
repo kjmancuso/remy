@@ -56,6 +56,7 @@ input:not([type=checkbox], [type=radio], [type=hidden]), select, textarea { widt
 select { width: auto; max-width: 100% } label select { width: 100% } textarea { display: block; resize: vertical }
 input[type=checkbox] { width: 1.2rem; height: 1.2rem; margin: .15rem 0 0; flex: none; accent-color: var(--green) }
 label { display: block; font-weight: 600 } label input, label select, label textarea { font-weight: 400; margin-top: .25rem } label small { display: block; font-weight: 400 }
+.code { font: .8rem/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all }
 .check { display: flex; gap: .6rem; font-weight: 400; padding: .3rem 0 } .check small { display: inline }
 
 .stack { display: grid; gap: 1rem; justify-items: stretch; align-content: start } .stack > button { justify-self: start }

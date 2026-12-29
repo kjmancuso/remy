@@ -18,6 +18,23 @@ for (const f of document.querySelectorAll("form[data-autosubmit]"))
 
 for (const i of document.querySelectorAll("[data-select]")) i.addEventListener("focus", () => i.select());
 
+for (const b of document.querySelectorAll("button[data-copy]")) {
+  const label = b.textContent;
+  b.hidden = false;
+  b.addEventListener("click", async () => {
+    const from = document.getElementById(b.dataset.copy);
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(from.value); // only over https or on localhost
+    } catch {
+      from.select();
+      ok = document.execCommand("copy");
+    }
+    b.textContent = ok ? "Copied" : "Press and hold the code to copy it";
+    setTimeout(() => { b.textContent = label; }, 2500);
+  });
+}
+
 document.addEventListener("click", e => {
   for (const d of document.querySelectorAll("details.pop[open]")) if (!d.contains(e.target)) d.open = false;
 });

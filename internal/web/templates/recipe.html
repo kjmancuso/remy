@@ -35,6 +35,7 @@
   {{if $d.GiveTo}}<details class="pop"><summary class="button">Give</summary><form class="stack" method="post" action="/recipes/{{$r.ID}}/give" data-confirm="Give this recipe away? You'll still be able to read and copy it, but only the people who can change that box can edit it or give it back.">
     <label>Give to <select name="box" required><option value="">Choose a person</option>{{range $d.GiveTo}}<option value="{{.BoxID}}">{{.Owners}} ({{.BoxName}})</option>{{end}}</select></label>
     <button class="primary">Give recipe</button></form></details>{{end}}
+  <a class="button" href="/recipes/{{$r.ID}}/share">Share</a>
   {{if $r.CanEdit}}<a class="button" href="/recipes/{{$r.ID}}/edit">Edit</a>{{end}}
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
 </div>

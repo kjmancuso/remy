@@ -6,9 +6,17 @@
 <label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
 <button class="primary">Fetch recipe</button><small>You can check it before saving.</small>
 </form>
+<form class="stack panel" method="post" action="/import/shared" enctype="multipart/form-data">
+<h2>From another Remy</h2>
+<p>Use the code or file that someone made with <b>Share</b> on a recipe's page.</p>
+<label>Share code <textarea name="code" class="code" rows="3" placeholder="remy1:"></textarea></label>
+<label>Or a file <input type="file" name="file" accept=".json,application/json"></label>
+<label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
+<button class="primary">Import recipe</button><small>For a whole box, use the next form.</small>
+</form>
 <form class="stack panel" method="post" action="/import/paprika" enctype="multipart/form-data">
-<h2>From Paprika</h2>
-<p>In Paprika, export your recipes in the Paprika Recipe Format, then choose the .paprikarecipes file.</p>
+<h2>From Paprika, or a whole box from Remy</h2>
+<p>In Paprika, export your recipes in the Paprika Recipe Format, then choose the .paprikarecipes file. <b>Download recipes</b> on a Remy box's page makes the same kind.</p>
 <label>File <input type="file" name="file" required accept=".paprikarecipes"></label>
 <label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
 <button class="primary">Import file</button><small>Importing the same file twice makes duplicates.</small>

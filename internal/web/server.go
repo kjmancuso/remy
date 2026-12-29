@@ -139,9 +139,12 @@ func (s *Server) handler() http.Handler {
 	member("POST /recipes/{id}/move", s.moveRecipe)
 	member("POST /recipes/{id}/give", s.giveRecipe)
 	member("GET /recipes/{id}/photo", s.photo)
+	member("GET /recipes/{id}/share", s.sharePage)
+	member("GET /recipes/{id}/share/file", s.shareFile)
 
 	member("GET /import", s.importPage)
 	member("POST /import/url", s.importURL)
+	member("POST /import/shared", s.importShared)
 	mux.Handle("POST /import/paprika", s.handle(s.importPaprika, true, maxImport))
 
 	member("GET /boxes", s.boxes)
