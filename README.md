@@ -16,6 +16,10 @@ A recipe, with ingredients you can scale and times you can tap to start a timer:
 
 ![An apple pie recipe from Grandma Rose's box](docs/recipe.png)
 
+What someone without an account sees when you send them a link to a recipe:
+
+![The shared apple pie recipe, with print and download buttons](docs/shared.png)
+
 The week's meals:
 
 ![The meal plan for one week](docs/plan.png)
