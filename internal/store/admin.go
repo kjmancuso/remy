@@ -26,7 +26,7 @@ func (s *Store) admin(u *User, fn func(*accounts) error) error {
 // UserInfo is an account as listed for the admin.
 type UserInfo struct {
 	User
-	Boxes int // boxes they can open
+	Boxes int // boxes they can change
 }
 
 // Users lists every account, the admin first.
@@ -36,7 +36,7 @@ func (s *Store) Users(u *User) (out []UserInfo, err error) {
 			info := UserInfo{User: x}
 			info.PasswordHash = ""
 			for id := range s.boxes {
-				if _, err := s.box(&x, id); err == nil {
+				if _, err := s.box(&x, id, Owner, Editor); err == nil {
 					info.Boxes++
 				}
 			}
@@ -57,7 +57,7 @@ func (s *Store) CreateUser(admin *User, name, email, password string) (u *User, 
 		if u, err = a.add(name, email, hash); err != nil {
 			return err
 		}
-		if _, err := s.createBox(u, Box{Name: "My recipes", Keeper: u.Name}); err != nil {
+		if _, err := s.createBox(u, firstBox(u)); err != nil {
 			return err
 		}
 		return s.saveAccounts(a)

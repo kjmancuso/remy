@@ -13,16 +13,17 @@ import (
 const (
 	Owner  = "owner"  // everything, including sharing and deleting the box
 	Editor = "editor" // add, change and delete recipes
-	Viewer = "viewer" // read, cook and copy
+	Viewer = "viewer" // read, cook and copy: everyone without another role
 )
 
-func validRole(r string) bool { return r == Owner || r == Editor || r == Viewer }
+// grantable reports whether r is a role that a box can give someone.
+func grantable(r string) bool { return r == Owner || r == Editor }
 
 var Colors = []string{"green", "red", "blue", "yellow", "plum", "slate"}
 
 // Box is a collection of recipes. Keeper is whose recipes they are, as plain
-// text: that person does not need an account. Who can open the box is decided
-// only by Members, which maps an account's email to a role.
+// text: that person does not need an account. Every account can read
+// every box; Members, which maps an email to a role, says who can change it.
 type Box struct {
 	Name        string            `json:"name"`
 	Keeper      string            `json:"keeper"`
@@ -46,6 +47,13 @@ func (b Box) Label() string {
 		return b.Name
 	}
 	return b.Keeper + ", " + b.Name
+}
+
+func (b Box) roleOf(u *User) string {
+	if r := b.Members[u.Email]; grantable(r) {
+		return r
+	}
+	return Viewer
 }
 
 func (b Box) withMember(email, role string) Box {
@@ -84,14 +92,13 @@ func (b *boxDir) view(role string) Box {
 	return v
 }
 
-// box finds a box the user is a member of. If roles are given, the user must
-// have one of them.
+// box finds a box. If roles are given, the user must have one of them.
 func (s *Store) box(u *User, id string, roles ...string) (*boxDir, error) {
 	b := s.boxes[id]
-	if b == nil || !b.ok || !validRole(b.meta.Members[u.Email]) {
+	if b == nil || !b.ok {
 		return nil, ErrNotFound
 	}
-	if len(roles) > 0 && !slices.Contains(roles, b.meta.Members[u.Email]) {
+	if len(roles) > 0 && !slices.Contains(roles, b.meta.roleOf(u)) {
 		return nil, ErrForbidden
 	}
 	return b, nil
@@ -108,9 +115,6 @@ func (s *Store) createBox(u *User, b Box) (string, error) {
 	b.Created = time.Now().UTC().Truncate(time.Second)
 	b.Members = map[string]string{u.Email: Owner}
 	slug := slugify(b.Name, "box")
-	if b.Name == "My recipes" { // everyone starts with one of these
-		slug = slugify(b.Keeper+" recipes", "box")
-	}
 	slug = freeSlug(filepath.Join(s.dir, "boxes"), slug, "")
 	if err := os.Mkdir(s.boxPath(slug), 0o700); err != nil {
 		return "", err
@@ -126,17 +130,27 @@ func (s *Store) CreateBox(u *User, b Box) (id string, err error) {
 	return id, err
 }
 
-// Boxes lists the user's boxes, oldest first.
+// Boxes lists every box: first those the user can change, then the rest, each
+// oldest first.
 func (s *Store) Boxes(u *User) (out []Box, err error) {
 	err = s.read(func() error {
 		for id := range s.boxes {
 			if b, err := s.box(u, id); err == nil {
-				out = append(out, b.view(b.meta.Members[u.Email]))
+				out = append(out, b.view(b.meta.roleOf(u)))
 			}
 		}
 		return nil
 	})
-	slices.SortFunc(out, func(a, b Box) int { return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID)) })
+	slices.SortFunc(out, func(a, b Box) int {
+		mine := 0
+		if a.CanEdit() != b.CanEdit() {
+			mine = 1
+			if a.CanEdit() {
+				mine = -1
+			}
+		}
+		return cmp.Or(mine, a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
+	})
 	return out, err
 }
 
@@ -144,7 +158,7 @@ func (s *Store) Box(u *User, id string) (out Box, err error) {
 	err = s.read(func() error {
 		b, err := s.box(u, id)
 		if err == nil {
-			out = b.view(b.meta.Members[u.Email])
+			out = b.view(b.meta.roleOf(u))
 		}
 		return err
 	})
@@ -184,6 +198,10 @@ func (s *Store) DeleteBox(u *User, id, confirm string) error {
 
 type Member struct{ Name, Email, Role string }
 
+// firstBox is the box every new account starts with.
+func firstBox(u *User) Box { return Box{Name: u.Name + "'s recipes", Keeper: u.Name} }
+
+// Members lists who can change a box.
 func (s *Store) Members(u *User, boxID string) (out []Member, err error) {
 	err = s.read(func() error {
 		b, err := s.box(u, boxID)
@@ -195,6 +213,9 @@ func (s *Store) Members(u *User, boxID string) (out []Member, err error) {
 			return err
 		}
 		for email, role := range b.meta.Members {
+			if !grantable(role) {
+				continue
+			}
 			m := Member{email, email, role}
 			if acc := a.user(email); acc != nil {
 				m.Name = acc.Name
@@ -211,7 +232,7 @@ func (s *Store) Members(u *User, boxID string) (out []Member, err error) {
 // change anyone, everyone can remove themselves, and a box always keeps at
 // least one owner.
 func (s *Store) SetMember(u *User, boxID, email, role string) error {
-	if role != "" && !validRole(role) {
+	if role != "" && !grantable(role) {
 		return Invalid("Unknown role.")
 	}
 	return s.write(func() error {
@@ -248,7 +269,7 @@ func (s *Store) Candidates(u *User, boxID string) (out []Member, err error) {
 			return err
 		}
 		for _, x := range a.Users {
-			if _, member := b.meta.Members[x.Email]; !member {
+			if b.meta.roleOf(&x) == Viewer {
 				out = append(out, Member{Name: x.Name, Email: x.Email})
 			}
 		}
@@ -258,9 +279,9 @@ func (s *Store) Candidates(u *User, boxID string) (out []Member, err error) {
 	return out, err
 }
 
-// AddMember lets an existing account open a box.
+// AddMember lets an existing account change a box.
 func (s *Store) AddMember(u *User, boxID, email, role string) error {
-	if !validRole(role) {
+	if !grantable(role) {
 		return Invalid("Unknown role.")
 	}
 	return s.write(func() error {
@@ -276,8 +297,8 @@ func (s *Store) AddMember(u *User, boxID, email, role string) error {
 		if x == nil {
 			return Invalid("Choose a person to add.")
 		}
-		if _, member := b.meta.Members[x.Email]; member {
-			return Invalid(x.Name + " can already open this box.")
+		if b.meta.roleOf(x) != Viewer {
+			return Invalid(x.Name + " can already change this box.")
 		}
 		return s.saveBox(boxID, b.meta.withMember(x.Email, role))
 	})

@@ -15,7 +15,7 @@
   {{if or (not $d.Box) $d.Box.CanEdit}}<div class="actions"><a class="button" href="/import{{with $d.Box}}?box={{.ID}}{{end}}">Import</a>
   <a class="button primary" href="/recipes/new{{with $d.Box}}?box={{.ID}}{{end}}">Add recipe</a></div>{{end}}
 </div>
-{{with $d.Box}}<p class="about">{{with .Description}}{{.}} {{end}}<a href="/boxes/{{.ID}}">{{if .IsOwner}}Share or change this box{{else}}About this box{{end}}</a></p>{{end}}
+{{with $d.Box}}<p class="about">{{with .Description}}{{.}} {{end}}<a href="/boxes/{{.ID}}">{{if .IsOwner}}Manage this box{{else}}About this box{{end}}</a></p>{{end}}
 {{if $d.Recipes}}
 <ul class="cards">
 {{range $d.Recipes}}<li class="card c-{{.Box.Color}}"><a href="/recipes/{{.ID}}">

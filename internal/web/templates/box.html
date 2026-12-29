@@ -3,14 +3,15 @@
 <h1>{{$b.Name}}</h1>
 {{if $b.IsOwner}}<form class="stack panel" method="post" action="/boxes/{{$b.ID}}"><h2>Details</h2>{{template "boxFields" dict "Box" $b "Colors" $d.Colors}}<button class="primary">Save</button></form>
 {{else}}<p>{{with $b.Keeper}}Recipes from {{.}}. {{end}}{{$b.Description}}</p>{{end}}
-<section class="stack panel"><h2>Who can open it</h2>
+<section class="stack panel"><h2>Who can change it</h2>
+<p>Everyone who signs in can read and copy these recipes.</p>
 <ul class="members">{{range $m := $d.Members}}<li><div><b>{{.Name}}</b><small>{{.Email}}</small></div>
 {{if $b.IsOwner}}<form method="post" action="/boxes/{{$b.ID}}/members"><input type="hidden" name="email" value="{{.Email}}">
 <select name="role" aria-label="Role for {{.Name}}">{{range $d.Roles}}<option{{if eq . $m.Role}} selected{{end}}>{{.}}</option>{{end}}</select><button>Save</button><button name="remove" value="1">{{if eq .Email $d.Me}}Leave{{else}}Remove{{end}}</button></form>
-{{else}}<span>{{.Role}}</span>{{if eq .Email $d.Me}}<form method="post" action="/boxes/{{$b.ID}}/members" data-confirm="Leave this box? An owner will have to add you again if you want to come back."><input type="hidden" name="email" value="{{.Email}}"><button name="remove" value="1">Leave</button></form>{{end}}{{end}}</li>{{end}}</ul>
+{{else}}<span>{{.Role}}</span>{{if eq .Email $d.Me}}<form method="post" action="/boxes/{{$b.ID}}/members" data-confirm="Stop editing this box? You can still read it, but an owner will have to add you again before you can change it."><input type="hidden" name="email" value="{{.Email}}"><button name="remove" value="1">Leave</button></form>{{end}}{{end}}</li>{{end}}</ul>
 {{if $b.IsOwner}}{{if $d.Candidates}}<form method="post" action="/boxes/{{$b.ID}}/members/add" class="inline"><label>Add someone <select name="email" required><option value="">Choose a person</option>{{range $d.Candidates}}<option value="{{.Email}}">{{.Name}} ({{.Email}})</option>{{end}}</select></label>
-<label>as <select name="role"><option value="viewer">viewer: read and copy</option><option value="editor">editor: add and change recipes</option><option value="owner">owner: also share and delete the box</option></select></label><button class="primary">Add</button></form>
-{{else}}<p>Everyone with an account can already open this box.{{if $.User.Admin}} <a href="/admin">Add an account</a>{{else}} The admin can add more accounts.{{end}}</p>{{end}}{{end}}
+<label>as <select name="role"><option value="editor">editor: add and change recipes</option><option value="owner">owner: also manage and delete the box</option></select></label><button class="primary">Add</button></form>
+{{else}}<p>Everyone with an account can already change this box.{{if $.User.Admin}} <a href="/admin">Add an account</a>{{else}} The admin can add more accounts.{{end}}</p>{{end}}{{end}}
 </section>
 <section class="stack panel"><h2>Export</h2><p>Download every recipe as a file that Paprika and Remy can both import.</p><p><a class="button" href="/boxes/{{$b.ID}}/export">Download recipes</a></p></section>
 {{if $b.IsOwner}}<form class="stack panel" method="post" action="/boxes/{{$b.ID}}/delete"><h2>Delete box</h2><p>This removes the box and its {{$b.Recipes}} recipe{{if ne $b.Recipes 1}}s{{end}} for everyone. The files are kept in the trash folder on the server.</p>

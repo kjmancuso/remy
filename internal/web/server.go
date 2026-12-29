@@ -199,7 +199,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err
 		}
 		code, msg = http.StatusBadRequest, string(invalid)
 	case errors.Is(err, store.ErrNotFound):
-		code, msg = http.StatusNotFound, "That isn't here. It may have been deleted, or it may not be shared with you."
+		code, msg = http.StatusNotFound, "That isn't here. It may have been deleted."
 	case errors.Is(err, store.ErrForbidden):
 		code, msg = http.StatusForbidden, "Your account isn't allowed to do that."
 	case errors.As(err, &tooBig):

@@ -42,7 +42,7 @@ func (s *Server) box(w http.ResponseWriter, r *http.Request, u *store.User) erro
 		}
 	}
 	return s.show(w, r, u, "box", b.Name, map[string]any{"Box": b, "Members": members, "Me": u.Email, "Colors": store.Colors,
-		"Roles": []string{store.Viewer, store.Editor, store.Owner}, "Candidates": candidates})
+		"Roles": []string{store.Editor, store.Owner}, "Candidates": candidates})
 }
 
 func (s *Server) updateBox(w http.ResponseWriter, r *http.Request, u *store.User) error {

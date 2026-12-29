@@ -123,12 +123,10 @@ func TestJourney(t *testing.T) {
 	has(t, body, "Monday", "Jan 5", "Shop for this week", recipe)
 	has(t, kevin.get("/groceries/add?week=2026-01-05", 200), "1 cup flour")
 
-	// Mom joins as a viewer.
+	// Mom gets an account, and can read everything but change only her box.
 	body, _ = kevin.post("/admin/users", 200, "name", "Mom", "email", "mom@example.com", "password", "password1")
 	has(t, body, "Mom can now sign in", "Remove Mom")
 	has(t, kevin.get("/boxes/grandmas-kitchen", 200), `<option value="mom@example.com">`)
-	body, _ = kevin.post("/boxes/grandmas-kitchen/members/add", 200, "email", "mom@example.com", "role", "viewer")
-	has(t, body, "Everyone with an account")
 	mom := newBrowser(t, srv.URL)
 	has(t, mom.get(recipe, 200), `action="/login"`)
 	mom.post("/login", 200, "email", "mom@example.com", "password", "password1")
@@ -151,15 +149,17 @@ func TestJourney(t *testing.T) {
 	mom.get(recipe+"/edit", 403)
 	mom.post(recipe+"/delete", 403)
 	mom.post(recipe, 403, "title", "Hijacked", "box", "grandmas-kitchen")
+	mom.post("/boxes/grandmas-kitchen/delete", 403, "confirm", "Grandma's Kitchen")
+	has(t, mom.get("/", 200), "Pie", "Add recipe")
 	has(t, mom.get("/groceries", 200), "Your list is empty")
-	body, _ = mom.post(recipe+"/copy", 200, "box", "mom-recipes")
+	body, _ = mom.post(recipe+"/copy", 200, "box", "moms-recipes")
 	has(t, body, "Copied from Grandma Rose", "/edit")
 
 	// Export, then import into Mom's box.
 	export := mom.get("/boxes/grandmas-kitchen/export", 200)
 	var form bytes.Buffer
 	mw := multipart.NewWriter(&form)
-	_ = mw.WriteField("box", "mom-recipes")
+	_ = mw.WriteField("box", "moms-recipes")
 	fw, _ := mw.CreateFormFile("file", "x.paprikarecipes")
 	_, _ = io.WriteString(fw, export)
 	mw.Close()
@@ -169,7 +169,7 @@ func TestJourney(t *testing.T) {
 	has(t, body, "1 recipe imported")
 
 	// The server won't fetch from its own network.
-	body, _ = mom.post("/import/url", 200, "url", srv.URL, "box", "mom-recipes")
+	body, _ = mom.post("/import/url", 200, "url", srv.URL, "box", "moms-recipes")
 	has(t, body, "Import failed")
 
 	// Requests from other sites, and strangers.

@@ -68,8 +68,8 @@ func (s *Store) editKitchen(u *User, fn func(*kitchen) error) error {
 	})
 }
 
-// Meals returns the plan for from <= date < to. Meals whose recipe is gone, or
-// no longer shared with the user, keep their title but lose the link.
+// Meals returns the plan for from <= date < to. Meals whose recipe is gone
+// keep their title but lose the link.
 func (s *Store) Meals(u *User, from, to string) (out []Meal, err error) {
 	err = s.read(func() error {
 		k, err := s.loadKitchen(u)

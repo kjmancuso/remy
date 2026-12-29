@@ -104,7 +104,7 @@ func (s *Store) Recipes(u *User, f Filter) (out []Recipe, err error) {
 			if err != nil || f.BoxID != "" && f.BoxID != id {
 				continue
 			}
-			box := b.view(b.meta.Members[u.Email])
+			box := b.view(b.meta.roleOf(u))
 			for _, file := range b.recipes {
 				if !file.ok {
 					continue
@@ -169,7 +169,7 @@ func (s *Store) Recipe(u *User, id string) (out Recipe, err error) {
 	err = s.read(func() error {
 		b, r, err := s.recipe(u, id)
 		if err == nil {
-			out = r.view(b.view(b.meta.Members[u.Email]))
+			out = r.view(b.view(b.meta.roleOf(u)))
 		}
 		return err
 	})

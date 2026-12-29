@@ -152,7 +152,7 @@ func (s *Store) Setup(name, email, password string) (u *User, err error) {
 		if u, err = a.add(name, email, hash); err != nil {
 			return err
 		}
-		if _, err := s.createBox(u, Box{Name: "My recipes", Keeper: u.Name}); err != nil {
+		if _, err := s.createBox(u, firstBox(u)); err != nil {
 			return err
 		}
 		return s.saveAccounts(a)

@@ -11,8 +11,9 @@
 // when a file's size or modification time changes, so edits made with other
 // programs show up. Only one Remy server should use a data folder at a time.
 //
-// Every method that touches a box or recipe takes the acting user and enforces
-// box membership, so handlers cannot forget to.
+// Every method that touches a box or recipe takes the acting user. Every user can read
+// everything; changes are limited to a box's members here, so handlers cannot
+// forget to.
 package store
 
 import (

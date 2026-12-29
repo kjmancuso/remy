@@ -1,8 +1,8 @@
 # Remy
 
 A recipe manager for a family. Recipes live in boxes: yours, your mother's, the
-ones your grandmother left you. Each box says whose recipes it holds, and you
-choose who can open it.
+ones your grandmother left you. Each box says whose recipes it holds. Everyone
+with an account can read every box, and you choose who can change yours.
 
 ![The recipe library, with a tab for each box](docs/library.png)
 
@@ -100,9 +100,9 @@ spec:
 
 - The **keeper** is whose recipes they are. It is only a name, so a grandparent
   can have a box without having an account.
-- **Members** are accounts that can open the box. A *viewer* reads and copies,
-  an *editor* also changes recipes, and an *owner* also shares or deletes the box.
-- An owner shares a box from its page by picking someone who has an account.
+- **Everyone** who signs in can read, cook from, copy and export every box.
+- **Members** can also change it. An *editor* changes recipes, and an *owner* also
+  manages members and can delete the box. Owners add members on the box's page.
 - Removing a person hands boxes only they owned to the admin.
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.

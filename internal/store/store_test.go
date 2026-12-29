@@ -28,7 +28,7 @@ func wantErr(t *testing.T, got, want error) {
 type fixture struct {
 	*Store
 	kevin, mom, eve *User
-	box             string // Grandma's, owned by kevin; mom views; eve has no access
+	box             string // Grandma's, owned by kevin; mom and eve only read it
 }
 
 func TestMain(m *testing.M) {
@@ -45,15 +45,13 @@ func setup(t *testing.T) fixture {
 	check(t, err)
 	f.box, err = s.CreateBox(f.kevin, Box{Name: "Grandma's Kitchen", Keeper: "Grandma Rose"})
 	check(t, err)
-	join := func(box, role, name string) *User {
+	join := func(name string) *User {
 		u, err := s.CreateUser(f.kevin, name, name+"@example.com", "password1")
 		check(t, err)
-		check(t, s.AddMember(f.kevin, box, u.Email, role))
 		return u
 	}
-	f.mom = join(f.box, Viewer, "mom")
-	f.eve = join(f.box, Viewer, "eve")
-	check(t, s.SetMember(f.eve, f.box, f.eve.Email, "")) // leaves
+	f.mom = join("mom")
+	f.eve = join("eve")
 	return f
 }
 
@@ -89,8 +87,8 @@ func TestLayoutOnDisk(t *testing.T) {
 		t.Error("rename didn't carry the files along")
 	}
 	// Moving to another box.
-	check(t, f.UpdateRecipe(f.kevin, "kevin-recipes", r, nil, false))
-	if !exists(f.path("kevin-recipes", "custard.jpg")) || exists(f.path(f.box, "custard.json")) {
+	check(t, f.UpdateRecipe(f.kevin, "kevins-recipes", r, nil, false))
+	if !exists(f.path("kevins-recipes", "custard.jpg")) || exists(f.path(f.box, "custard.json")) {
 		t.Error("move didn't carry the files along")
 	}
 	// Deleting keeps the file in the trash.
@@ -141,36 +139,35 @@ func TestPermissions(t *testing.T) {
 	r, err := f.Recipe(f.mom, id)
 	check(t, err)
 
-	_, err = f.Recipe(f.eve, id)
-	wantErr(t, err, ErrNotFound)
-	_, err = f.Photo(f.eve, id)
-	wantErr(t, err, ErrNotFound)
-	_, err = f.Members(f.eve, f.box)
-	wantErr(t, err, ErrNotFound)
-	if l, _ := f.Recipes(f.eve, Filter{}); len(l) != 0 {
-		t.Error("eve can list recipes")
+	// Everyone can read every box, with no membership.
+	if r.CanEdit() || r.Box.Role != Viewer {
+		t.Errorf("mom's role: %q", r.Box.Role)
 	}
-	wantErr(t, f.AddMeal(f.eve, Meal{Date: "2026-01-01", Slot: "Lunch", RecipeID: id}), ErrNotFound)
-	eves, err := f.Boxes(f.eve)
+	_, err = f.Photo(f.eve, id)
 	check(t, err)
-	_, err = f.CopyRecipe(f.eve, id, eves[0].ID)
-	wantErr(t, err, ErrNotFound)
+	if l, _ := f.Recipes(f.eve, Filter{}); len(l) != 1 {
+		t.Errorf("eve sees %d recipes", len(l))
+	}
+	check(t, f.AddMeal(f.eve, Meal{Date: "2026-01-01", Slot: "Lunch", RecipeID: id}))
+	if m, _ := f.Members(f.eve, f.box); len(m) != 1 || m[0].Email != f.kevin.Email {
+		t.Errorf("members: %+v", m)
+	}
 
 	moms, err := f.Boxes(f.mom)
 	check(t, err)
-	own := moms[0]
-	if own.ID == f.box {
-		own = moms[1]
+	if len(moms) != 4 || moms[0].ID != "moms-recipes" {
+		t.Fatalf("her own box should come first of all four: %+v", moms)
 	}
+	own := moms[0]
 	wantErr(t, f.UpdateRecipe(f.mom, f.box, r, nil, false), ErrForbidden)
 	wantErr(t, f.UpdateRecipe(f.mom, own.ID, r, nil, false), ErrForbidden) // moving it out
 	wantErr(t, f.DeleteRecipe(f.mom, id), ErrForbidden)
 	_, err = f.CreateRecipe(f.mom, f.box, Recipe{Title: "x"}, nil)
 	wantErr(t, err, ErrForbidden)
-	wantErr(t, f.AddMember(f.mom, f.box, f.eve.Email, Viewer), ErrForbidden)
+	wantErr(t, f.AddMember(f.mom, f.box, f.eve.Email, Editor), ErrForbidden)
 	_, err = f.Candidates(f.mom, f.box)
 	wantErr(t, err, ErrForbidden)
-	wantErr(t, f.AddMember(f.eve, f.box, f.eve.Email, Owner), ErrNotFound)
+	wantErr(t, f.AddMember(f.eve, f.box, f.eve.Email, Owner), ErrForbidden)
 	wantErr(t, f.SetMember(f.mom, f.box, f.mom.Email, Owner), ErrForbidden)
 	wantErr(t, f.DeleteBox(f.mom, f.box, "Grandma's Kitchen"), ErrForbidden)
 	wantErr(t, f.UpdateBox(f.mom, f.box, Box{Name: "Mine"}), ErrForbidden)
@@ -183,8 +180,14 @@ func TestPermissions(t *testing.T) {
 	if c.Origin != "Grandma Rose, Grandma's Kitchen" || !c.HasPhoto {
 		t.Errorf("copy: %+v", c)
 	}
-	_, err = f.Recipe(f.kevin, cid)
-	wantErr(t, err, ErrNotFound)
+	wantErr(t, f.DeleteRecipe(f.kevin, cid), ErrForbidden) // being admin isn't enough
+
+	// Editors can change recipes, but not the box.
+	check(t, f.AddMember(f.kevin, f.box, f.mom.Email, Editor))
+	check(t, f.UpdateRecipe(f.mom, f.box, r, nil, false))
+	wantErr(t, f.UpdateBox(f.mom, f.box, Box{Name: "Mine"}), ErrForbidden)
+	check(t, f.SetMember(f.mom, f.box, f.mom.Email, ""))
+	wantErr(t, f.UpdateRecipe(f.mom, f.box, r, nil, false), ErrForbidden)
 
 	var inv Invalid
 	if err := f.SetMember(f.kevin, f.box, f.kevin.Email, ""); !errors.As(err, &inv) {
@@ -262,7 +265,7 @@ func TestSearchAndKitchen(t *testing.T) {
 
 	check(t, f.AddMeal(f.mom, Meal{Date: "2026-01-05", Slot: "Dinner", RecipeID: id}))
 	check(t, f.AddMeal(f.mom, Meal{Date: "2026-01-05", Slot: "Lunch", Title: "Leftovers"}))
-	check(t, f.SetMember(f.kevin, f.box, f.mom.Email, "")) // recipe no longer shared
+	check(t, f.DeleteRecipe(f.kevin, id))
 	m, err := f.Meals(f.mom, "2026-01-05", "2026-01-12")
 	check(t, err)
 	if len(m) != 2 || m[0].Title != "Leftovers" || m[1].Title != "Pie" || m[1].RecipeID != "" {
@@ -302,7 +305,7 @@ func TestAdmin(t *testing.T) {
 	check(t, err)
 
 	// Removing mom keeps her recipes, and her access doesn't outlive her.
-	id, err := f.CreateRecipe(f.mom, "mom-recipes", Recipe{Title: "Stew"}, nil)
+	id, err := f.CreateRecipe(f.mom, "moms-recipes", Recipe{Title: "Stew"}, nil)
 	check(t, err)
 	check(t, f.AddPantry(f.mom, "salt"))
 	tok, err = f.CreateSession(f.mom)
@@ -318,13 +321,13 @@ func TestAdmin(t *testing.T) {
 	}
 	mom2, err := f.CreateUser(f.kevin, "mom", f.mom.Email, "password1")
 	check(t, err)
-	if b, _ := f.Boxes(mom2); len(b) != 1 || b[0].Recipes != 0 {
+	if b, _ := f.Boxes(mom2); !b[0].CanEdit() || b[0].Recipes != 0 || b[1].CanEdit() {
 		t.Errorf("a new account inherited boxes: %+v", b)
 	}
 	// Eve's box was empty and hers alone.
 	_, err = f.DeleteUser(f.kevin, f.eve.Email)
 	check(t, err)
-	if exists(f.path("eve-recipes")) {
+	if exists(f.path("eves-recipes")) {
 		t.Error("empty box left behind")
 	}
 	if m, _ := filepath.Glob(filepath.Join(f.dir, "trash", "*", "kitchen-*.json")); len(m) != 1 {
