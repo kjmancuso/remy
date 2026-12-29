@@ -175,6 +175,7 @@ func (s *Server) handler() http.Handler {
 	member("GET /groceries/add", s.chooseGroceries)
 	member("POST /groceries", s.addGroceries)
 	member("POST /groceries/clear", s.clearGroceries)
+	member("POST /groceries/clear/all", s.clearAllGroceries)
 	member("POST /groceries/{id}/check", s.checkGrocery)
 	member("POST /groceries/share", s.shareList)
 	member("POST /groceries/share/stop", s.stopSharingList)

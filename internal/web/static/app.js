@@ -2,8 +2,12 @@
 "use strict";
 document.documentElement.classList.add("js");
 
-for (const f of document.querySelectorAll("form[data-confirm]"))
-  f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+// On the document, to include forms added later, and capturing, to run before
+// the forms' own handlers.
+document.addEventListener("submit", e => {
+  const ask = e.target.dataset.confirm;
+  if (ask && !confirm(ask)) e.preventDefault();
+}, true);
 
 for (const f of document.querySelectorAll("form[data-busy]"))
   f.addEventListener("submit", e => {

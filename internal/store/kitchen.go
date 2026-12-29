@@ -221,6 +221,14 @@ func (s *Store) ClearCheckedGroceries(u *User) error {
 	})
 }
 
+// ClearGroceries empties the list, checked off or not.
+func (s *Store) ClearGroceries(u *User) error {
+	return s.editGroceries(u, func(k *kitchen) error {
+		k.Groceries = nil
+		return nil
+	})
+}
+
 // Pantry lists staples, which are left off grocery lists by default. People who
 // share a grocery list share these too.
 func (s *Store) Pantry(u *User) (out []string, err error) {

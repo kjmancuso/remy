@@ -234,6 +234,13 @@ func (s *Server) clearGroceries(w http.ResponseWriter, r *http.Request, u *store
 	return s.redirect(w, r, "/groceries", "")
 }
 
+func (s *Server) clearAllGroceries(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := s.store.ClearGroceries(u); err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/groceries", "")
+}
+
 func (s *Server) shareList(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	if err := s.store.ShareList(u, r.FormValue("email")); err != nil {
 		return err

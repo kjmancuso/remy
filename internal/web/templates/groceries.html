@@ -6,7 +6,8 @@
 <div class="stack" id="list"{{if $s.Others}} data-shared{{end}}>{{range $d.Aisles}}<section class="aisle"><h2>{{.Name}}</h2><ul>{{range .Items}}<li{{if .Checked}} class="done"{{end}}><form method="post" action="/groceries/{{.ID}}/check" data-check><input type="hidden" name="checked" value="{{if .Checked}}false{{else}}true{{end}}">
 <button role="checkbox" aria-checked="{{.Checked}}"><i></i><span><b>{{.Name}}</b>{{with .Amount}} {{.}}{{end}}{{if .For}}<small>{{join .For ", "}}</small>{{end}}</span></button></form></li>{{end}}</ul></section>
 {{else}}<p class="empty">Your list is empty. Type an item above, or use “Add to groceries” on a recipe.</p>{{end}}
-{{if $d.Aisles}}<form method="post" action="/groceries/clear"><button>Clear checked items</button></form>{{end}}</div>
+{{if $d.Aisles}}<div class="actions"><form method="post" action="/groceries/clear"><button>Clear checked items</button></form>
+<form method="post" action="/groceries/clear/all" data-confirm="Clear the whole list, including items that aren't checked off?{{if $s.Others}} It will be cleared for {{join $s.Others ", "}} too.{{end}}"><button class="bad">Clear the list</button></form></div>{{end}}</div>
 {{if or $s.Owner $s.With $s.Candidates}}<section class="panel stack" id="sharing"><h2>Shop together</h2>
 {{with $s.Owner}}<p>You use {{.Name}}’s list. If you leave, what's on it stays there and you go back to your own list and the staples you had before.</p>
 <form method="post" action="/groceries/leave"><input type="hidden" name="email" value="{{.Email}}"><button>Leave this list</button></form>

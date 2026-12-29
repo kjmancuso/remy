@@ -213,6 +213,10 @@ func TestJourney(t *testing.T) {
 	has(t, body, "This is Kevin’s list", "<b>lemons</b> 3", "data-shared", `aria-label="Remove Salt"`, "shares these")
 	mom.post("/groceries", 200, "text", "2 lemons")
 	has(t, kevin.get("/groceries", 200), "<b>lemons</b> 5", "Shared with Mom")
+	has(t, kevin.get("/groceries", 200), "It will be cleared for Mom too.")
+	body, _ = kevin.post("/groceries/clear/all", 200)
+	has(t, body, "Your list is empty", `aria-label="Remove Salt"`)
+	has(t, mom.get("/groceries", 200), "Your list is empty")
 	body, _ = mom.post("/groceries/leave", 200, "email", "k@example.com")
 	has(t, body, "Your list is empty")
 
