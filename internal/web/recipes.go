@@ -217,7 +217,7 @@ func (s *Server) saveRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 			pic, err = photo.Process(b)
 		}
 		if err != nil {
-			s.log.Warn("photo download failed", "url", f.PhotoURL, "err", err)
+			s.log.Warn("photo download failed", "url", logURL(f.PhotoURL), "err", err)
 			warning = "!Saved, but the photo couldn't be downloaded."
 		}
 	}
@@ -337,7 +337,7 @@ func (s *Server) importURL(w http.ResponseWriter, r *http.Request, u *store.User
 	}
 	rec, img, err := s.fetch.Page(r.Context(), addr)
 	f := form{R: rec, BoxID: r.FormValue("box"), PhotoURL: img}
-	s.event(u, "fetched a web page to import", "url", addr, "found", err == nil, "title", rec.Title)
+	s.event(u, "fetched a web page to import", "url", logURL(addr), "found", err == nil, "title", rec.Title)
 	switch {
 	case errors.Is(err, importer.ErrNoRecipe):
 		f.Notice = "That page doesn't publish its recipe in a form Remy can read. The title and link are filled in; paste the rest."

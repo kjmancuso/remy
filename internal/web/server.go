@@ -123,6 +123,8 @@ func (s *Server) handler() http.Handler {
 	member("POST /admin/users", s.createUser)
 	member("POST /admin/password", s.resetPassword)
 	member("POST /admin/delete", s.deleteUser)
+	member("GET /admin/links", s.links)
+	member("POST /admin/links/stop", s.adminStopLink)
 	member("GET /admin/backup", s.backupPage)
 	member("POST /admin/backup", s.saveBackup)
 	member("POST /admin/backup/run", s.backUpNow)

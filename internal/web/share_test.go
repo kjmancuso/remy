@@ -104,6 +104,11 @@ func TestPublicLink(t *testing.T) {
 	if n != 1 || len(problems) != 0 || err != nil {
 		t.Errorf("Paprika file: %d, %v, %v", n, problems, err)
 	}
+	schema := guest.get(link+"/download/schema", 200)
+	clean("the schema.org file", schema)
+	has(t, schema, `"@type": "Recipe"`, `"1 cup flour"`, srv.URL+link+"/photo")
+	has(t, guest.get(link, 200), `<script type="application/ld+json">{"@context":"https://schema.org"`, `href="`+link+`/download/remy"`)
+	kevin.post("/import/url", 200, "url", srv.URL+link, "box", "private-kitchen") // refused, but logged
 	guest.get(link+"/download/nope", 404)
 	guest.get(link+"/edit", 404)
 	has(t, guest.get(recipe, 200), `action="/login"`)
@@ -135,13 +140,26 @@ func TestPublicLink(t *testing.T) {
 	kevin.post(recipe+"/give", 200, "box", "moms-recipes")
 	guest.get(next, 404)
 	body, _ = mom.post(recipe+"/link", 200)
+	ended := addr.FindString(body)
+
+	// The admin sees every link, and can stop one on a recipe they can't change.
+	mom.get("/admin/links", 403)
+	mom.post("/admin/links/stop", 403, "recipe", id)
+	has(t, kevin.get("/admin/links", 200), srv.URL+ended, "Better pie", "Mom, Mom&#39;s recipes", "left out")
+	kevin.post(recipe+"/link/stop", 403)
+	body, _ = kevin.post("/admin/links/stop", 200, "recipe", id)
+	has(t, body, "Better pie is no longer shared", "No recipes are shared publicly")
+	guest.get(ended, 404)
+	has(t, mom.get(recipe, 200), "Better pie", "/edit")
+
+	body, _ = mom.post(recipe+"/link", 200)
 	last := addr.FindString(body)
 	guest.get(last, 200)
 	mom.post(recipe+"/delete", 200)
 	guest.get(last, 404)
 
 	srv.Close()
-	has(t, log.String(), "path=/p/(link)/photo", "made a public link")
+	has(t, log.String(), "path=/p/(link)/photo", "made a public link", "url=http://"+strings.TrimPrefix(srv.URL, "http://")+"/p/(link) ")
 	for _, l := range []string{link, next, last} {
 		if strings.Contains(log.String(), l[3:]) {
 			t.Error("the log contains a link")

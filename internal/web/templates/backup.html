@@ -4,8 +4,7 @@
 {{if .}}<label class="check"><input type="checkbox" name="new_key" value="1"> <span>Make a new deploy key</span></label>{{end}}
 <details><summary>Use a deploy key I already have</summary><label>Private key <textarea name="key" rows="5" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea><small>Without a passphrase. Otherwise Remy makes a key for you, and its private half never leaves the server.</small></label></details>
 {{end}}
-{{define "content"}}{{$d := .D}}<div class="narrow stack">
-<p><a href="/admin">Back to people</a></p>
+{{define "content"}}{{$d := .D}}<div class="admin">{{template "adminNav" "backups"}}<div class="stack">
 <h1>Backups</h1>
 <p>Remy can keep a copy of every box in a private GitHub repository, with its full history. That covers recipes, photos and who can change each box, but not logins, meal plans or groceries.</p>
 {{with $d.B}}
@@ -23,4 +22,4 @@
 <form method="post" action="/admin/backup/delete" data-confirm="Turn off backups? Remy forgets the repository and the key. What's already on GitHub stays there."><button class="bad">Turn off backups</button></form>
 {{else}}
 <form class="panel stack" method="post" action="/admin/backup"><h2>Set up</h2>{{template "backupFields" $d.B}}<button class="primary">Save</button></form>
-{{end}}</div>{{end}}
+{{end}}</div></div>{{end}}

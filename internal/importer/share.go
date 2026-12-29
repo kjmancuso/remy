@@ -27,6 +27,9 @@ const (
 	maxShared    = 4 << 20
 )
 
+// ShareType marks a share file, so that another Remy can find it on a page.
+const ShareType = "application/vnd.remy.recipe+json"
+
 type shared struct {
 	Remy int `json:"remy"`
 	store.Recipe

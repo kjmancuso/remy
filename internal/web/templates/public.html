@@ -1,3 +1,7 @@
+{{define "head"}}<meta name="generator" content="Remy">
+<link rel="alternate" type="{{.D.ShareType}}" href="{{.D.Path}}/download/remy">
+<script type="application/ld+json">{{.D.Schema}}</script>
+{{end}}
 {{define "content"}}{{$d := .D}}{{$r := .D.R}}
 <article class="recipe c-green" data-cook>
 <header>
@@ -14,6 +18,7 @@
     <a href="{{$d.Path}}/download/text" download>Plain text</a>
     <a href="{{$d.Path}}/download/paprika" download>For Paprika</a>
     <a href="{{$d.Path}}/download/remy" download>For another Remy</a>
+    <a href="{{$d.Path}}/download/schema" download>For other apps</a>
   </div></details>
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
 </div>

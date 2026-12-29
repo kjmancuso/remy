@@ -37,12 +37,38 @@ func (f *Fetcher) Page(ctx context.Context, pageURL string) (store.Recipe, strin
 	if err != nil {
 		return store.Recipe{}, "", err
 	}
-	return parsePage(doc, res.Request.URL)
+	rec, img, err := parsePage(doc, res.Request.URL)
+	if full, ok := f.fromRemy(ctx, doc, res.Request.URL); ok {
+		return full, img, nil
+	}
+	return rec, img, err
+}
+
+// fromRemy reads the share file that another Remy's shared page links to. It
+// has what schema.org has no place for, such as headings among the ingredients.
+func (f *Fetcher) fromRemy(ctx context.Context, doc *xhtml.Node, base *url.URL) (rec store.Recipe, ok bool) {
+	for n := range doc.Descendants() {
+		if n.Type != xhtml.ElementNode || n.Data != "link" || attr(n, "rel") != "alternate" || attr(n, "type") != ShareType {
+			continue
+		}
+		u, err := base.Parse(attr(n, "href"))
+		if err != nil || u.Host != base.Host || u.Scheme != base.Scheme {
+			return rec, false
+		}
+		b, _, err := f.get(ctx, u.String(), ShareType, 40<<20)
+		if err != nil {
+			return rec, false
+		}
+		rec, _, _, err = Shared(b)
+		return rec, err == nil
+	}
+	return rec, false
 }
 
 func parsePage(doc *xhtml.Node, base *url.URL) (store.Recipe, string, error) {
 	fallback := store.Recipe{SourceURL: base.String(), Source: strings.TrimPrefix(base.Hostname(), "www.")}
 	var found map[string]any
+	remy := false
 	for n := range doc.Descendants() {
 		if n.Type != xhtml.ElementNode {
 			continue
@@ -56,6 +82,7 @@ func parsePage(doc *xhtml.Node, base *url.URL) (store.Recipe, string, error) {
 			if attr(n, "property") == "og:site_name" && attr(n, "content") != "" {
 				fallback.Source = oneLine(attr(n, "content"))
 			}
+			remy = remy || attr(n, "name") == "generator" && attr(n, "content") == "Remy"
 		case "script":
 			if found == nil && n.FirstChild != nil && strings.Contains(strings.ToLower(attr(n, "type")), "ld+json") {
 				found = findRecipe(decodeLD(n.FirstChild.Data), 0)
@@ -67,6 +94,13 @@ func parsePage(doc *xhtml.Node, base *url.URL) (store.Recipe, string, error) {
 	}
 	r := fromLD(found)
 	r.Source, r.SourceURL = fallback.Source, fallback.SourceURL
+	if remy {
+		// The page's address is a secret link, not where the recipe comes from.
+		r.Source, r.SourceURL = "", ""
+		if from, ok := found["isBasedOn"].(map[string]any); ok {
+			r.Source, r.SourceURL = oneLine(str(from["name"])), str(from["url"])
+		}
+	}
 	if r.Title == "" {
 		r.Title = fallback.Title
 	}
@@ -183,9 +217,7 @@ func fromLD(m map[string]any) store.Recipe {
 	}
 	if n, ok := m["nutrition"].(map[string]any); ok {
 		var parts []string
-		for _, f := range [][2]string{{"calories", "Calories"}, {"fatContent", "Fat"}, {"saturatedFatContent", "Saturated fat"},
-			{"carbohydrateContent", "Carbohydrates"}, {"fiberContent", "Fiber"}, {"sugarContent", "Sugar"},
-			{"proteinContent", "Protein"}, {"sodiumContent", "Sodium"}, {"cholesterolContent", "Cholesterol"}} {
+		for _, f := range nutrition {
 			if s := oneLine(str(n[f[0]])); s != "" {
 				parts = append(parts, f[1]+": "+s)
 			}
@@ -194,6 +226,11 @@ func fromLD(m map[string]any) store.Recipe {
 	}
 	return r
 }
+
+// nutrition pairs schema.org's names with the ones Remy shows.
+var nutrition = [][2]string{{"calories", "Calories"}, {"fatContent", "Fat"}, {"saturatedFatContent", "Saturated fat"},
+	{"carbohydrateContent", "Carbohydrates"}, {"fiberContent", "Fiber"}, {"sugarContent", "Sugar"},
+	{"proteinContent", "Protein"}, {"sodiumContent", "Sodium"}, {"cholesterolContent", "Cholesterol"}}
 
 func str(v any) string {
 	switch v := v.(type) {

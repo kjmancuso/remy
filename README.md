@@ -35,7 +35,7 @@ The week's meals:
     ./remy
 
 Open http://localhost:8080 and create the first account, using the setup code
-that Remy prints when it starts. That account is the admin: its People page adds
+that Remy prints when it starts. That account is the admin: its **Admin** page adds
 and removes everyone else and sets their passwords. Remy doesn't send email, so
 pass the passwords on yourself.
 
@@ -163,7 +163,7 @@ one Remy server per data folder.
 ### Backing up to GitHub
 
 Remy can commit the boxes to a **private** GitHub repository, once a day if
-anything changed. The admin sets this up under **People → Backups**: name the
+anything changed. The admin sets this up under **Admin → Backups**: name the
 repository, then add the key that Remy shows to the repository's deploy keys, with
 write access. Remy needs to reach github.com on ports 22 and 443.
 
@@ -179,10 +179,16 @@ addresses, because boxes recognize people by email.
 
 - **Anyone, with a link.** **Share** on a recipe's page can create a public link.
   Whoever has it can read, print and download that one recipe without an account,
-  as text or for Paprika or Remy. The page leaves out whose recipe it is, its
+  as text, for Paprika or Remy, or as schema.org data. The page leaves out whose recipe it is, its
   rating and categories, and its notes unless you include them. It works until you
   choose **Stop sharing**, or give away or delete the recipe. Only people who can
-  change a recipe can create or stop its link.
+  change a recipe can create or stop its link, though the admin can see every link,
+  and stop any of them, under **Admin → Sharing links**.
+- **From a link.** Shared pages carry [schema.org](https://schema.org/Recipe)
+  data, so recipe apps that import from a web address can read them. So can another
+  Remy, under **From a web page** on its Import page, which also keeps the headings
+  and any notes you included. Remy only fetches from the public internet, so
+  between home servers use a code or a file.
 - **Another Remy.** The same page gives you a code to paste into a
   message, or a file, which also carries the photo. The other person adds either
   one on their Import page and gets their own copy. The two servers never need to

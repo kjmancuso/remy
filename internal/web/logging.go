@@ -3,6 +3,7 @@ package web
 import (
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -81,12 +82,26 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 }
 
 // logPath is the path of a request without the secret of a public link.
-func logPath(r *http.Request) string {
-	if rest, ok := strings.CutPrefix(r.URL.Path, "/p/"); ok {
+func logPath(r *http.Request) string { return hideLink(r.URL.Path) }
+
+func hideLink(path string) string {
+	if rest, ok := strings.CutPrefix(path, "/p/"); ok {
 		_, after, _ := strings.Cut(rest, "/")
 		return strings.TrimSuffix("/p/(link)/"+after, "/")
 	}
-	return r.URL.Path
+	return path
+}
+
+// logURL is a web address without the secret of a public link on another Remy.
+func logURL(addr string) string {
+	u, err := url.Parse(addr)
+	if err != nil {
+		return "(not a web address)"
+	}
+	if hidden := hideLink(u.Path); hidden != u.Path {
+		return u.Scheme + "://" + u.Host + hidden
+	}
+	return addr
 }
 
 func clientIP(r *http.Request) string {

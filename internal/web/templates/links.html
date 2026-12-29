@@ -1,0 +1,9 @@
+{{define "content"}}<div class="admin">{{template "adminNav" "links"}}<div class="stack"><h1>Sharing links</h1>
+<p>Anyone who has one of these links can see its recipe without an account. People make them with <b>Share</b> on a recipe's page.</p>
+{{if .D}}<ul class="people-list">{{range .D}}<li class="panel stack">
+<div><b><a href="/recipes/{{.ID}}">{{.Title}}</a></b><small>{{.Box.Label}}. {{if .Notes}}Notes {{if .LinkNotes}}included{{else}}left out{{end}}.{{end}}</small></div>
+<input id="link-{{.ID}}" readonly value="{{.URL}}" data-select aria-label="Link to {{.Title}}">
+<div class="actions"><button type="button" data-copy="link-{{.ID}}" hidden>Copy link</button><a class="button" href="{{.URL}}" target="_blank">See what they see</a>
+<form method="post" action="/admin/links/stop" data-confirm="Stop sharing {{.Title}}? The link will stop working for everyone who has it."><input type="hidden" name="recipe" value="{{.ID}}"><button class="bad">Stop sharing</button></form></div>
+</li>{{end}}</ul>
+{{else}}<p class="empty">No recipes are shared publicly.</p>{{end}}</div></div>{{end}}

@@ -4,7 +4,7 @@
 <h2>From a web page</h2>
 <label>Address <input name="url" inputmode="url" required placeholder="https://"></label>
 <label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
-<button class="primary">Fetch recipe</button><small>You can check it before saving.</small>
+<button class="primary">Fetch recipe</button><small>Links shared from another Remy work here too. You can check it before saving.</small>
 </form>
 <form class="stack panel" method="post" action="/import/shared" enctype="multipart/form-data">
 <h2>From another Remy</h2>

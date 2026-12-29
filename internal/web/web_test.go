@@ -147,6 +147,10 @@ func TestJourney(t *testing.T) {
 		t.Error("Mom is offered the admin page")
 	}
 	mom.get("/admin", 403)
+	has(t, kevin.get("/", 200), `href="/admin">Admin</a>`)
+	for _, p := range []string{"/admin", "/admin/backup", "/admin/links"} {
+		has(t, kevin.get(p, 200), `aria-label="Admin"`, `href="`+p+`" aria-current="page"`)
+	}
 	mom.post("/admin/users", 403, "name", "X", "email", "x@example.com", "password", "password1")
 	mom.post("/admin/password", 403, "email", "k@example.com", "password", "password1")
 	mom.post("/admin/delete", 403, "email", "k@example.com")

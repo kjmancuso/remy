@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,11 +28,26 @@ func (s *Server) sharePage(w http.ResponseWriter, r *http.Request, u *store.User
 	if err != nil {
 		return err
 	}
-	link := "http://"
+	return s.show(w, r, u, "share", "Share "+rec.Title, map[string]any{"R": rec, "Code": code, "URL": publicURL(r, rec.Link)})
+}
+
+// publicURL is the full address of a recipe's public page, as this visitor
+// reaches Remy.
+func publicURL(r *http.Request, token string) string {
+	scheme := "http://"
 	if isHTTPS(r) {
-		link = "https://"
+		scheme = "https://"
 	}
-	return s.show(w, r, u, "share", "Share "+rec.Title, map[string]any{"R": rec, "Code": code, "URL": link + r.Host + "/p/" + rec.Link})
+	return scheme + r.Host + "/p/" + token
+}
+
+// schemaOf describes a public recipe for other apps.
+func schemaOf(r *http.Request, rec store.Recipe) map[string]any {
+	img := ""
+	if rec.HasPhoto {
+		img = publicURL(r, r.PathValue("token")) + "/photo?v=" + strconv.FormatInt(rec.Updated.Unix(), 10)
+	}
+	return importer.Schema(rec, img)
 }
 
 func (s *Server) shareFile(w http.ResponseWriter, r *http.Request, u *store.User) error {
@@ -108,6 +125,7 @@ func (s *Server) publicPage(w http.ResponseWriter, r *http.Request, _ *store.Use
 		return err
 	}
 	return s.show(w, r, nil, "public", rec.Title, map[string]any{"R": rec, "Path": "/p/" + r.PathValue("token"),
+		"Schema": schemaOf(r, rec), "ShareType": importer.ShareType,
 		"Scale": parseScale(r.URL.Query().Get("scale")), "Scales": scales})
 }
 
@@ -132,9 +150,18 @@ func (s *Server) publicDownload(w http.ResponseWriter, r *http.Request, _ *store
 	if err != nil {
 		return err
 	}
-	if format == "text" {
+	switch format {
+	case "text":
 		attach(w, rec.Title+".txt", "text/plain; charset=utf-8")
 		_, err := io.WriteString(w, importer.Text(rec))
+		return err
+	case "schema":
+		b, err := json.MarshalIndent(schemaOf(r, rec), "", "  ")
+		if err != nil {
+			return err
+		}
+		attach(w, rec.Title+".schema.json", "application/ld+json")
+		_, err = w.Write(b)
 		return err
 	}
 	var p *store.Photo

@@ -10,7 +10,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <meta name="theme-color" content="#1f4d3a">
 <script src="/static/app.js?v={{.Assets}}" defer></script>
-</head>
+{{block "head" .}}{{end}}</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
@@ -22,7 +22,7 @@
     <a href="/groceries"{{if eq .Section "groceries"}} aria-current="page"{{end}}>Groceries</a>
     <a href="/boxes"{{if eq .Section "boxes"}} aria-current="page"{{end}}>Boxes</a>
   </nav>
-  {{if .User.Admin}}<a class="people" href="/admin"{{if eq .Section "admin"}} aria-current="page"{{end}}>People</a>{{end}}
+  {{if .User.Admin}}<a class="to-admin" href="/admin"{{if eq .Section "admin"}} aria-current="page"{{end}}>Admin</a>{{end}}
   <a class="me" href="/account">{{.User.Name}}</a>
   {{end}}
   <details class="pop theme"><summary aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></summary>
@@ -74,3 +74,9 @@
     {{with $r.Nutrition}}<h2>Nutrition</h2><p class="pre">{{.}}</p>{{end}}
   </section>
 </div>{{end}}
+
+{{define "adminNav"}}<nav class="side" aria-label="Admin">
+  <a href="/admin"{{if eq . "people"}} aria-current="page"{{end}}>People</a>
+  <a href="/admin/backup"{{if eq . "backups"}} aria-current="page"{{end}}>Backups</a>
+  <a href="/admin/links"{{if eq . "links"}} aria-current="page"{{end}}>Sharing links</a>
+</nav>{{end}}

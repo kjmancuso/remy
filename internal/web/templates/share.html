@@ -1,6 +1,6 @@
 {{define "content"}}{{$r := .D.R}}<div class="narrow stack"><h1>Share {{$r.Title}}</h1>
 <section class="stack panel"><h2>As a public link</h2>
-{{if $r.Link}}<p>Anyone with this link can see the recipe and download it, without an account. They see your later edits too. Your notes are {{if $r.LinkNotes}}<b>included</b>{{else}}left out{{end}}.</p>
+{{if $r.Link}}<p>Anyone with this link can see the recipe and download it, without an account. They see your later edits too. Recipe apps can import from it. Your notes are {{if $r.LinkNotes}}<b>included</b>{{else}}left out{{end}}.</p>
 <label>Link <input id="link" readonly value="{{.D.URL}}" data-select></label>
 <div class="actions"><button type="button" class="primary" data-copy="link" hidden>Copy link</button><a class="button" href="{{.D.URL}}" target="_blank">See what they see</a>
 {{if $r.CanEdit}}<form method="post" action="/recipes/{{$r.ID}}/link/stop" data-confirm="Stop sharing? The link will stop working for everyone who has it."><button class="bad">Stop sharing</button></form>{{end}}</div>

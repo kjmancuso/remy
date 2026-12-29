@@ -1,10 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +26,39 @@ func (s *Store) MakeLink(u *User, id string, notes bool) error {
 // StopLink makes a recipe private again. A later link is a different one.
 func (s *Store) StopLink(u *User, id string) error {
 	return s.setLink(u, id, func(r *Recipe) { r.Link, r.LinkNotes = "", false })
+}
+
+// Links lists every recipe with a public link, for the admin.
+func (s *Store) Links(admin *User) (out []Recipe, err error) {
+	err = s.admin(admin, func(*accounts) error {
+		for _, b := range s.boxes {
+			for _, r := range b.recipes {
+				if r.ok && r.recipe.Link != "" {
+					out = append(out, r.view(b.view(b.meta.roleOf(admin))))
+				}
+			}
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Recipe) int {
+		return cmp.Or(foldCompare(a.Title, b.Title), cmp.Compare(a.ID, b.ID))
+	})
+	return out, err
+}
+
+// AdminStopLink ends the public link of anyone's recipe. The admin answers for
+// what the server shows to strangers, but can't otherwise change the recipe.
+func (s *Store) AdminStopLink(admin *User, id string) (title string, err error) {
+	err = s.admin(admin, func(*accounts) error {
+		b, r, err := s.recipe(admin, id)
+		if err != nil {
+			return err
+		}
+		rec := r.recipe
+		title, rec.Link, rec.LinkNotes = rec.Title, "", false
+		return writeJSON(filepath.Join(s.boxPath(b.slug), r.slug+".json"), rec)
+	})
+	return title, err
 }
 
 func (s *Store) setLink(u *User, id string, change func(*Recipe)) error {
