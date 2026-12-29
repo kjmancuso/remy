@@ -96,26 +96,28 @@ if (drop) {
     document.body.classList.remove("dragging");
     for (const t of tabs) t.classList.remove("target", "over");
   };
-  for (const c of document.querySelectorAll(".card[draggable]")) {
-    c.addEventListener("dragstart", e => {
-      card = c;
-      e.dataTransfer.effectAllowed = c.dataset.verb;
-      e.dataTransfer.setData("text/plain", c.querySelector("h2").textContent);
-      // Wait: changing the page during dragstart cancels the drag in Chrome.
-      setTimeout(() => {
-        if (card !== c) return;
-        const targets = tabs.filter(t => verb(c, t));
-        if (!targets.length) return;
-        c.classList.add("lifted");
-        document.body.classList.add("dragging");
-        for (const t of targets) {
-          t.dataset.hint = { move: "Move here", copy: "Copy here", give: "Give to " + t.dataset.owner }[verb(c, t)];
-          t.classList.add("target");
-        }
-      });
+  // On the results, whose cards change while someone types a search.
+  const results = document.getElementById("results");
+  results.addEventListener("dragstart", e => {
+    const c = e.target.closest?.(".card[draggable]");
+    if (!c) return;
+    card = c;
+    e.dataTransfer.effectAllowed = c.dataset.verb;
+    e.dataTransfer.setData("text/plain", c.querySelector("h2").textContent);
+    // Wait: changing the page during dragstart cancels the drag in Chrome.
+    setTimeout(() => {
+      if (card !== c) return;
+      const targets = tabs.filter(t => verb(c, t));
+      if (!targets.length) return;
+      c.classList.add("lifted");
+      document.body.classList.add("dragging");
+      for (const t of targets) {
+        t.dataset.hint = { move: "Move here", copy: "Copy here", give: "Give to " + t.dataset.owner }[verb(c, t)];
+        t.classList.add("target");
+      }
     });
-    c.addEventListener("dragend", end);
-  }
+  });
+  results.addEventListener("dragend", end);
   for (const t of tabs) {
     const takes = () => card && verb(card, t);
     t.addEventListener("dragover", e => {
@@ -137,6 +139,31 @@ if (drop) {
       drop.submit();
     });
   }
+}
+
+// Search while typing. The address follows, so that reloading, or coming back
+// from a recipe, shows the same results.
+const live = document.querySelector("form[data-live]");
+if (live) {
+  let timer, request;
+  const stop = () => { clearTimeout(timer); request?.abort(); };
+  const search = async () => {
+    const fields = [...new FormData(live)].filter(([, v]) => v.trim());
+    const url = "/" + (fields.length ? "?" + new URLSearchParams(fields) : "");
+    const { signal } = request = new AbortController();
+    try {
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw new Error(res.status);
+      const page = new DOMParser().parseFromString(await res.text(), "text/html");
+      if (signal.aborted) return;
+      if (!page.getElementById("results")) { location.href = url; return; } // signed out
+      if (document.querySelector(".card.lifted")) { timer = setTimeout(search, 500); return; }
+      for (const id of ["results", "view"]) document.getElementById(id).replaceChildren(...page.getElementById(id).childNodes);
+      history.replaceState(history.state, "", url);
+    } catch {} // offline, or typed on: the Search button still works
+  };
+  live.elements.q.addEventListener("input", () => { stop(); timer = setTimeout(search, 200); });
+  live.addEventListener("submit", stop);
 }
 
 // Drag a box's tab along the row to change the order, which is saved for this

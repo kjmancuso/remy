@@ -238,7 +238,7 @@ func TestJourney(t *testing.T) {
 	}
 
 	// The list view keeps the search, and is remembered until Cards is chosen.
-	has(t, kevin.get("/?q=pie", 200), `class="cards"`, `href="/?q=pie&amp;view=list"`)
+	has(t, kevin.get("/?q=pie", 200), `data-live`, `id="results"`, `id="view"`, `class="cards"`, `href="/?q=pie&amp;view=list"`)
 	req, _ := http.NewRequest("GET", srv.URL+"/?q=pie&view=list", nil)
 	body, at = kevin.do(req, 200)
 	has(t, body, `class="cards list"`, `data-verb="move"`)
