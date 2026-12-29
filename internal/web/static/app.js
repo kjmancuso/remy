@@ -158,6 +158,10 @@ for (const f of document.querySelectorAll("form[data-check]"))
 
 const recipe = document.querySelector("[data-cook]");
 if (recipe) {
+  const print = recipe.querySelector("[data-print]");
+  print.hidden = false;
+  print.addEventListener("click", () => window.print());
+
   // Tick off steps while cooking.
   for (const s of recipe.querySelectorAll(".step"))
     s.addEventListener("click", e => { if (!e.target.closest("button") && !String(getSelection())) s.classList.toggle("done"); });

@@ -105,7 +105,7 @@ func TestJourney(t *testing.T) {
 	if strings.Contains(body, `href="javascript:`) || strings.Contains(body, "<script>\n") {
 		t.Error("unsafe output")
 	}
-	has(t, kevin.get(recipe+"?scale=2", 200), "2 cups flour", "2 tsp salt")
+	has(t, kevin.get(recipe+"?scale=2", 200), "2 cups flour", "2 tsp salt", "make 2× the recipe", "data-print")
 	has(t, kevin.get(recipe+"?scale=NaN", 200), "1 cup flour")
 	id := strings.TrimPrefix(recipe, "/recipes/")
 
