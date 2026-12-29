@@ -1,0 +1,19 @@
+{{define "content"}}{{$d := .D}}{{$r := .D.R}}
+<article class="recipe c-{{$r.Box.Color}}" data-cook>
+<header>
+  <div>
+    <span class="from">{{$r.Box.Label}}</span>
+    <h1>{{$r.Title}}</h1>
+    {{with $r.Description}}<p class="desc">{{.}}</p>{{end}}
+    {{template "facts" $r}}
+  </div>
+  {{if $r.HasPhoto}}<img src="{{$d.Path}}/photo" alt="{{$r.Title}}">{{end}}
+</header>
+<div class="tools">
+  <button type="button" class="primary" data-print hidden>Print</button>
+  <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
+</div>
+{{template "body" $d}}
+</article>
+<div class="timers" aria-live="polite"></div>
+{{end}}

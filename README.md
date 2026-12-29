@@ -139,6 +139,8 @@ spec:
   it or take it back. To hand over a whole box, make the other person an owner on
   the box's page, then leave it.
 - **Print** on a recipe's page prints just the recipe, at the scale you chose.
+  In the Home Screen app on an iPad or iPhone it opens the recipe in Safari first,
+  because the app itself can't print. That needs iOS 17 or later.
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.
 

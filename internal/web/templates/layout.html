@@ -14,7 +14,7 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  {{if eq .Section "p"}}<span class="brand" role="img" aria-label="Remy">{{template "logo"}}</span>{{else}}<a class="brand" href="/" aria-label="Remy">{{template "logo"}}</a>{{end}}
+  {{if or (eq .Section "p") (eq .Section "print")}}<span class="brand" role="img" aria-label="Remy">{{template "logo"}}</span>{{else}}<a class="brand" href="/" aria-label="Remy">{{template "logo"}}</a>{{end}}
   {{if .User}}
   <nav aria-label="Main">
     <a href="/"{{if or (eq .Section "") (eq .Section "recipes")}} aria-current="page"{{end}}>Recipes</a>

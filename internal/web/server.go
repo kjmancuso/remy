@@ -44,6 +44,7 @@ type Server struct {
 	pages    map[string]*template.Template
 	assets   string // version of the static files
 	attempts limiter
+	prints   printLinks
 	mux      http.Handler
 	log      *slog.Logger
 	sick     atomic.Bool // the last health check failed
@@ -145,6 +146,11 @@ func (s *Server) handler() http.Handler {
 	member("GET /recipes/{id}/share/file", s.shareFile)
 	member("POST /recipes/{id}/link", s.makeLink)
 	member("POST /recipes/{id}/link/stop", s.stopLink)
+
+	// For printing from Safari on an iPad; see print.go.
+	member("POST /recipes/{id}/print", s.makePrintLink)
+	public("GET /print/{token}", s.printPage)
+	public("GET /print/{token}/photo", s.printPhoto)
 
 	// Anyone with a link may see these, so they only use what store.Linked returns.
 	public("GET /p/{token}", s.publicPage)

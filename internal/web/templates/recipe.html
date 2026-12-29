@@ -33,6 +33,7 @@
   {{if $r.CanEdit}}<a class="button" href="/recipes/{{$r.ID}}/edit">Edit</a>{{end}}
   <button type="button" data-print hidden>Print</button>
   <button type="button" data-awake hidden aria-pressed="false">Keep screen on</button>
+  <p class="small" data-print-help role="status" hidden>Printing works in Safari, not in this app. If Safari doesn't open by itself, <a>open this recipe in Safari</a> and tap Print there. The link works for 15 minutes.</p>
 </div>
 {{template "body" $d}}
 </article>

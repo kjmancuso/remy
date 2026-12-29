@@ -282,7 +282,25 @@ const recipe = document.querySelector("[data-cook]");
 if (recipe) {
   const print = recipe.querySelector("[data-print]");
   print.hidden = false;
-  print.addEventListener("click", () => window.print());
+  // iPads and iPhones ignore print() in an app on the Home Screen, so hand the
+  // recipe to Safari there. Only they have navigator.standalone.
+  const help = recipe.querySelector("[data-print-help]");
+  print.addEventListener("click", async () => {
+    if (!navigator.standalone || !help) { window.print(); return; }
+    print.disabled = true;
+    try {
+      const res = await fetch(`/recipes/${recipe.dataset.cook}/print`, { method: "POST" });
+      const path = await res.text();
+      if (!res.ok || !path.startsWith("/print/")) throw new Error(res.status);
+      const link = help.querySelector("a");
+      link.href = "x-safari-" + location.origin + path + location.search; // the search holds the scale
+      help.hidden = false;
+      link.click();
+    } catch {
+      alert("The recipe couldn't be opened for printing. Check your connection and try again.");
+    }
+    print.disabled = false;
+  });
 
   // Tick off steps while cooking.
   for (const s of recipe.querySelectorAll(".step"))

@@ -81,13 +81,15 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 	})
 }
 
-// logPath is the path of a request without the secret of a public link.
+// logPath is the path of a request without the secret of a public or print link.
 func logPath(r *http.Request) string { return hideLink(r.URL.Path) }
 
 func hideLink(path string) string {
-	if rest, ok := strings.CutPrefix(path, "/p/"); ok {
-		_, after, _ := strings.Cut(rest, "/")
-		return strings.TrimSuffix("/p/(link)/"+after, "/")
+	for _, kind := range []string{"/p/", "/print/"} {
+		if rest, ok := strings.CutPrefix(path, kind); ok {
+			_, after, _ := strings.Cut(rest, "/")
+			return strings.TrimSuffix(kind+"(link)/"+after, "/")
+		}
 	}
 	return path
 }
