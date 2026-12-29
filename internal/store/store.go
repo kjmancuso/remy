@@ -6,10 +6,19 @@
 //	boxes/<box>/<recipe>.json  one recipe
 //	boxes/<box>/<recipe>.jpg   its photo, with <recipe>.thumb.jpg beside it
 //	trash/                     deleted recipes and boxes
+//	.lock                      locked by a process while it changes files
 //
 // The files are the source of truth. Boxes are cached in memory and re-read
 // when a file's size or modification time changes, so edits made with other
-// programs show up. Only one Remy server should use a data folder at a time.
+// programs show up.
+//
+// Two Remy servers may use a data folder for a short time, as when an update
+// starts the new one before it stops the old one: each change is made under a
+// lock on the file .lock, so none are lost. Running several permanently is not
+// supported. The daily backup is scheduled by each process, and some state is
+// only in the memory of one, such as links for printing (web/print.go) and the
+// limit on password guesses (web/server.go). On systems without flock, such as
+// Windows, there is no lock, and even a short overlap is unsafe.
 //
 // Every method that touches a box or recipe takes the acting user. Every user can read
 // everything; changes are limited to a box's members here, so handlers cannot
@@ -46,7 +55,8 @@ type Invalid string
 func (e Invalid) Error() string { return string(e) }
 
 const (
-	boxFile = "_box.json"
+	boxFile  = "_box.json"
+	lockFile = ".lock"
 	// How long reads may use the cache before checking the files again.
 	// Writes always check first.
 	rescanAfter = time.Second
@@ -55,7 +65,9 @@ const (
 type Store struct {
 	dir string
 
-	mu      sync.Mutex // guards everything below, and all file access
+	// mu guards everything below, and all file access within this process.
+	// lockFiles, taken after it, guards changes to files against other processes.
+	mu      sync.Mutex
 	boxes   map[string]*boxDir
 	scanned time.Time
 }
@@ -100,7 +112,8 @@ func Open(dir string) (*Store, error) {
 }
 
 // Check reports whether the data folder can be read and written. It does not
-// wait for other work in progress, so a long import can't make it time out.
+// wait for other work in progress, here or in another process, so a long import
+// can't make it time out.
 func (s *Store) Check() error {
 	if _, err := os.ReadDir(filepath.Join(s.dir, "boxes")); err != nil {
 		return err
@@ -136,14 +149,34 @@ func (s *Store) Counts() (accounts, boxes, recipes int, err error) {
 
 func (s *Store) boxPath(slug string) string { return filepath.Join(s.dir, "boxes", slug) }
 
-// scan brings the cache up to date with the files.
+// scan brings the cache up to date with the files. It is for callers that
+// don't hold the file lock, and only takes it if recipes need an ID.
 func (s *Store) scan(force bool) error {
 	if !force && time.Since(s.scanned) < rescanAfter {
 		return nil
 	}
+	needIDs, err := s.scanFiles(false)
+	if err != nil || !needIDs {
+		return err
+	}
+	unlock, err := s.lockFiles()
+	if err != nil {
+		slog.Warn("can't save new recipe IDs", "err", err)
+		return nil // the other recipes are fine
+	}
+	defer unlock()
+	// Look again. Another process may have added the IDs, or have been moving a
+	// recipe, which then seemed to be in two places.
+	_, err = s.scanFiles(true)
+	return err
+}
+
+// scanFiles does the work of scan. Holding the file lock (locked), it gives an
+// ID to recipes that need their own; otherwise it reports whether any do.
+func (s *Store) scanFiles(locked bool) (needIDs bool, err error) {
 	dirs, err := os.ReadDir(filepath.Join(s.dir, "boxes"))
 	if err != nil {
-		return err
+		return false, err
 	}
 	found := map[string]*boxDir{}
 	ids := map[string]bool{}
@@ -155,19 +188,23 @@ func (s *Store) scan(force bool) error {
 		if b == nil {
 			b = &boxDir{slug: d.Name()}
 		}
-		if err := s.scanBox(b, ids); err != nil {
-			return err
+		need, err := s.scanBox(b, ids, locked)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // another process has just deleted it
+		} else if err != nil {
+			return false, err
 		}
+		needIDs = needIDs || need
 		found[b.slug] = b
 	}
 	s.boxes, s.scanned = found, time.Now()
-	return nil
+	return needIDs, nil
 }
 
-func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
+func (s *Store) scanBox(b *boxDir, ids map[string]bool, locked bool) (needIDs bool, err error) {
 	files, err := os.ReadDir(s.boxPath(b.slug))
 	if err != nil {
-		return err
+		return false, err
 	}
 	old := b.recipes
 	b.recipes = map[string]*recipeFile{}
@@ -186,7 +223,7 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
-			return err
+			return false, err
 		}
 		st := stamp{info.ModTime(), info.Size()}
 		path := filepath.Join(s.boxPath(b.slug), name)
@@ -212,6 +249,10 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 		b.recipes[slug] = r
 		// Files made or copied by hand need an ID of their own.
 		if r.ok && (r.recipe.ID == "" || ids[r.recipe.ID]) {
+			if !locked {
+				needIDs = true
+				continue
+			}
 			r.recipe.ID = newID()
 			if r.recipe.Title == "" {
 				r.recipe.Title = slug
@@ -230,10 +271,12 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 	for slug, r := range b.recipes {
 		r.photo = photos[slug]
 	}
-	return nil
+	return needIDs, nil
 }
 
-// read runs fn with an up-to-date cache.
+// read runs fn with an up-to-date cache. It doesn't keep other processes from
+// changing files meanwhile, but writeFile replaces them whole. A recipe that
+// another process is moving may be missing until the next scan.
 func (s *Store) read(fn func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,10 +287,16 @@ func (s *Store) read(fn func() error) error {
 }
 
 // write runs fn, which changes files, and makes the next access rescan them.
+// Until fn returns, no other process can change files.
 func (s *Store) write(fn func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.scan(true); err != nil {
+	unlock, err := s.lockFiles()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := s.scanFiles(true); err != nil { // after locking, to see others' changes
 		return err
 	}
 	defer func() { s.scanned = time.Time{} }()

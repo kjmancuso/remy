@@ -83,10 +83,11 @@ func (s *Store) RecordBackup(b Backup, commit, problem string) error {
 
 // BackupFiles reads everything worth backing up, all as of the same moment,
 // keyed by "box/file". Thumbnails are left out: the full photo stands in for a
-// missing one.
+// missing one. It uses write, though it changes nothing, so that another
+// process can't move or delete recipes halfway through.
 func (s *Store) BackupFiles() (map[string][]byte, error) {
 	out := map[string][]byte{}
-	err := s.read(func() error {
+	err := s.write(func() error {
 		for id := range s.boxes {
 			files, err := os.ReadDir(s.boxPath(id))
 			if err != nil {

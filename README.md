@@ -90,11 +90,24 @@ In a Kubernetes Deployment:
 
 ```yaml
 spec:
-  replicas: 1            # only one Remy may use a data folder
+  replicas: 1            # Remy doesn't support more, except during an update
+  selector:
+    matchLabels: {app: remy}
   strategy:
-    type: Recreate       # stop the old one before starting the new one
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # start the new one first
+      maxUnavailable: 0  # and stop the old one once it is ready
   template:
+    metadata:
+      labels: {app: remy}
     spec:
+      affinity:
+        podAffinity:     # on the same node as the old one, to share its volume
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app: remy}
+              topologyKey: kubernetes.io/hostname
       securityContext:
         fsGroup: 65532   # lets Remy write to the volume
       containers:
@@ -117,6 +130,16 @@ spec:
           persistentVolumeClaim:
             claimName: remy
 ```
+
+During an update the old and new Remy both use the data folder for a few seconds.
+That is safe, because each locks the folder while it saves a change. Keep
+`replicas: 1` all the same: backups, print links and the limit on password guesses
+are separate in each process.
+
+A `ReadWriteOnce` volume can only be mounted on one node at a time, so the new pod
+has to run on the same node as the old one. The `podAffinity` above sees to that.
+A `ReadWriteOncePod` volume can't be shared even there, and needs `type: Recreate`.
+So does updating from a version of Remy that doesn't have the lock yet.
 
 ## Boxes, keepers and members
 
@@ -168,11 +191,13 @@ the tabs belong to each person.
         apple-pie.json              one recipe
         apple-pie.jpg               its photo, plus apple-pie.thumb.jpg
       trash/                        deleted recipes and boxes; empty it by hand
+      .lock                         keeps two Remys from saving at once; leave it there
 
 To back up, copy the folder. You can edit or add files while Remy runs, and the
 changes appear within a second or so. A new recipe only needs a title; Remy adds
 an `id`. A file that isn't valid JSON is skipped and named in the log. Run only
-one Remy server per data folder.
+one Remy server per data folder, except briefly during an update on Linux, macOS or
+BSD. On Windows, stop the old one first.
 
 ### Backing up to GitHub
 

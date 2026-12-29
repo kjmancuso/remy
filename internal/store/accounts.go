@@ -98,8 +98,23 @@ func (s *Store) loadAccounts() (*accounts, error) {
 // and sessions named their user by ID. The first account becomes the admin,
 // and everyone has to sign in again.
 func (s *Store) migrateAccounts() error {
-	a, err := s.loadAccounts()
-	if err != nil || len(a.Users) == 0 || a.AdminID != "" {
+	old := func() (*accounts, error) {
+		a, err := s.loadAccounts()
+		if err != nil || len(a.Users) == 0 || a.AdminID != "" {
+			return nil, err
+		}
+		return a, nil
+	}
+	if a, err := old(); a == nil {
+		return err // nothing to do, so don't wait for another process
+	}
+	unlock, err := s.lockFiles()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	a, err := old() // another process may have done it meanwhile
+	if a == nil {
 		return err
 	}
 	a.AdminID = a.Users[0].ID
