@@ -12,16 +12,17 @@
     <select name="sort" aria-label="Sort by"><option value="">A to Z</option><option value="newest"{{if eq $f.Sort "newest"}} selected{{end}}>Newest</option><option value="rating"{{if eq $f.Sort "rating"}} selected{{end}}>Top rated</option></select>
     <button>Search</button>
   </form>
+  {{if $d.Recipes}}<nav class="view" aria-label="View"><a href="{{$d.CardsURL}}"{{if not $d.List}} aria-current="true"{{end}}>Cards</a><a href="{{$d.ListURL}}"{{if $d.List}} aria-current="true"{{end}}>List</a></nav>{{end}}
   {{if or (not $d.Box) $d.Box.CanEdit}}<div class="actions"><a class="button" href="/import{{with $d.Box}}?box={{.ID}}{{end}}">Import</a>
   <a class="button primary" href="/recipes/new{{with $d.Box}}?box={{.ID}}{{end}}">Add recipe</a></div>{{end}}
 </div>
 {{with $d.Box}}<p class="about">{{with .Description}}{{.}} {{end}}<a href="/boxes/{{.ID}}">{{if .IsOwner}}Manage this box{{else}}About this box{{end}}</a></p>{{end}}
 {{if $d.Recipes}}
-<ul class="cards">
+<ul class="cards{{if $d.List}} list{{end}}">
 {{range $d.Recipes}}<li class="card c-{{.Box.Color}}" draggable="true" data-id="{{.ID}}" data-box="{{.Box.ID}}" data-verb="{{if .CanEdit}}move{{else}}copy{{end}}"><a href="/recipes/{{.ID}}" draggable="false">
   <h2>{{.Title}}</h2>
   {{if .HasPhoto}}<img src="/recipes/{{.ID}}/photo?thumb&amp;v={{.Updated.Unix}}" alt="" loading="lazy" draggable="false">
-  {{else}}<p class="peek">{{range $i, $l := .Ingredients}}{{if lt $i 5}}<span>{{$l}}</span>{{end}}{{end}}</p>{{end}}
+  {{else if not $d.List}}<p class="peek">{{range $i, $l := .Ingredients}}{{if lt $i 5}}<span>{{$l}}</span>{{end}}{{end}}</p>{{end}}
   <p class="meta">{{if not $d.Box}}<span class="who">{{or .Box.Keeper .Box.Name}}</span>{{end}}{{with .TotalTime}}<span>{{.}}</span>{{end}}{{if .Rating}}<span class="stars" role="img" aria-label="{{.Rating}} out of 5">{{stars .Rating}}</span>{{end}}</p>
 </a></li>{{end}}
 </ul>

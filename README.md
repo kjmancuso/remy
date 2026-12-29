@@ -8,6 +8,10 @@ with an account can read every box, and you choose who can change yours.
 
 ## A look around
 
+The same recipes as a list, in dark mode:
+
+![The recipe library as a list, in dark colors](docs/list.png)
+
 A recipe, with ingredients you can scale and times you can tap to start a timer:
 
 ![An apple pie recipe from Grandma Rose's box](docs/recipe.png)
@@ -118,6 +122,10 @@ spec:
 - **Members** can also change it. An *editor* changes recipes, and an *owner* also
   manages members and can delete the box. Owners add members on the box's page.
 - Removing a person hands boxes only they owned to the admin.
+- The half-filled circle at the top right switches between light and dark. Until you
+  choose, Remy follows the device. Each browser remembers its own choice.
+- **Cards** and **List** above the recipes switch between the two views. Each
+  browser remembers its own choice.
 - To move a recipe, drag its card onto a box's tab, or use **Move** on its page.
   You need to be able to change both boxes. Dragging a recipe you can only read
   copies it instead.

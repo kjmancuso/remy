@@ -22,6 +22,34 @@ document.addEventListener("click", e => {
   for (const d of document.querySelectorAll("details.pop[open]")) if (!d.contains(e.target)) d.open = false;
 });
 
+// Change between light and dark without reloading, which would lose a half
+// written recipe.
+const themes = document.querySelector("form[data-theme-form]");
+const showTheme = v => {
+  if (v) document.documentElement.dataset.theme = v;
+  else delete document.documentElement.dataset.theme;
+  for (const b of themes.querySelectorAll("button")) b.setAttribute("aria-pressed", b.value === v);
+};
+themes.addEventListener("submit", async e => {
+  e.preventDefault();
+  const theme = e.submitter?.value ?? "";
+  showTheme(theme);
+  sessionStorage.setItem("theme", theme);
+  themes.parentElement.open = false;
+  themes.parentElement.querySelector("summary").focus();
+  try {
+    const res = await fetch(themes.action, { method: "POST", body: new URLSearchParams({ theme }), redirect: "manual" });
+    if (res.type !== "opaqueredirect") throw new Error(res.status);
+  } catch {
+    alert("Your choice of colors wasn't saved. Check your connection and try again.");
+  }
+});
+// Going back can bring up a page as it was before the change.
+addEventListener("pageshow", e => {
+  const theme = sessionStorage.getItem("theme");
+  if (e.persisted && theme !== null) showTheme(theme);
+});
+
 // Moving a card reloads the page: come back to the same spot in it.
 const keepPlace = () => sessionStorage.setItem("place", JSON.stringify([location.pathname + location.search, scrollY]));
 for (const f of document.querySelectorAll(".flash form")) f.addEventListener("submit", keepPlace);

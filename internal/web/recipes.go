@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,6 +18,10 @@ import (
 
 func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	q := r.URL.Query()
+	if q.Has("view") {
+		return s.setView(w, r, q)
+	}
+	view, _ := r.Cookie(viewCookie)
 	f := store.Filter{BoxID: q.Get("box"), Search: strings.TrimSpace(q.Get("q")), Category: q.Get("category"), Sort: q.Get("sort")}
 	boxes, err := s.store.Boxes(u)
 	if err != nil {
@@ -56,7 +61,31 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) 
 	return s.show(w, r, u, "library", title, map[string]any{
 		"Boxes": boxes, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f, "Owners": owners,
 		"Filtered": f.Search != "" || f.Category != "",
+		"List":     view != nil && view.Value == "list", "CardsURL": viewURL(q, "cards"), "ListURL": viewURL(q, "list"),
 	})
+}
+
+// viewURL is the library page with the query q, switched to a view.
+func viewURL(q url.Values, view string) string {
+	q = maps.Clone(q)
+	q.Set("view", view)
+	return "/?" + q.Encode()
+}
+
+// setView remembers in this browser whether to show recipes as cards or a list,
+// then returns to the same page without the view in its address.
+func (s *Server) setView(w http.ResponseWriter, r *http.Request, q url.Values) error {
+	c := &http.Cookie{Name: viewCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}
+	if q.Get("view") == "list" {
+		c.Value, c.MaxAge = "list", 365*24*60*60
+	}
+	http.SetCookie(w, c)
+	q.Del("view")
+	to := "/"
+	if len(q) > 0 {
+		to += "?" + q.Encode()
+	}
+	return s.redirect(w, r, to, "")
 }
 
 func (s *Server) editableBoxes(u *store.User) ([]store.Box, error) {

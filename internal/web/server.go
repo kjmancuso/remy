@@ -32,6 +32,8 @@ var files embed.FS
 const (
 	sessionCookie = "remy_session"
 	flashCookie   = "remy_flash"
+	viewCookie    = "remy_view"  // "list", or absent for cards
+	themeCookie   = "remy_theme" // "light" or "dark", or absent to follow the device
 	maxForm       = 32 << 20
 	maxImport     = 2 << 30
 )
@@ -111,6 +113,7 @@ func (s *Server) handler() http.Handler {
 	public("POST /setup", s.setup)
 	public("GET /login", s.loginPage)
 	public("POST /login", s.login)
+	public("POST /theme", s.setTheme)
 	member("POST /logout", s.logout)
 	member("GET /account", s.accountPage)
 	member("POST /account/password", s.changePassword)
@@ -291,6 +294,17 @@ func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to, msg string
 	return nil
 }
 
+// setTheme remembers in this browser whether to use light or dark colors.
+// Anything else goes back to following the device.
+func (s *Server) setTheme(w http.ResponseWriter, r *http.Request, _ *store.User) error {
+	c := &http.Cookie{Name: themeCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}
+	if t := r.PostFormValue("theme"); t == "light" || t == "dark" {
+		c.Value, c.MaxAge = t, 365*24*60*60
+	}
+	http.SetCookie(w, c)
+	return s.redirect(w, r, backTo(r), "")
+}
+
 type page struct {
 	Title    string
 	Section  string
@@ -300,12 +314,16 @@ type page struct {
 	Undo     string // where the Undo button posts, if there is one
 	UndoBox  string
 	Assets   string
+	Theme    string // "light", "dark" or "" to follow the device
 	D        any
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, u *store.User, code int, name, title string, data any) error {
 	p := page{Title: title, User: u, Assets: s.assets, D: data}
 	p.Section, _, _ = strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
+		p.Theme = c.Value
+	}
 	if c, err := r.Cookie(flashCookie); err == nil {
 		v, _ := url.ParseQuery(c.Value)
 		msg := v.Get("msg")

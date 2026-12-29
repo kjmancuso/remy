@@ -189,6 +189,30 @@ func TestJourney(t *testing.T) {
 		t.Error("the message outstayed its page")
 	}
 
+	// The list view keeps the search, and is remembered until Cards is chosen.
+	has(t, kevin.get("/?q=pie", 200), `class="cards"`, `href="/?q=pie&amp;view=list"`)
+	req, _ := http.NewRequest("GET", srv.URL+"/?q=pie&view=list", nil)
+	body, at = kevin.do(req, 200)
+	has(t, body, `class="cards list"`, `data-verb="move"`)
+	if at != "/?q=pie" {
+		t.Errorf("choosing the list view landed on %s", at)
+	}
+	has(t, kevin.get("/", 200), `class="cards list"`)
+	has(t, mom.get("/", 200), `class="cards"`)
+	has(t, kevin.get("/?view=cards", 200), `class="cards"`)
+	has(t, kevin.get("/", 200), `class="cards"`)
+
+	// Colors follow the device until someone chooses, signed in or not.
+	guest := newBrowser(t, srv.URL)
+	has(t, guest.get("/login", 200), `<html lang="en">`)
+	guest.post("/theme", 200, "theme", "dark")
+	has(t, guest.get("/login", 200), `<html lang="en" data-theme="dark">`, `value="dark" aria-pressed="true"`)
+	has(t, kevin.get("/", 200), `<html lang="en">`, `value="" aria-pressed="true"`)
+	guest.post("/theme", 200, "theme", "light")
+	has(t, guest.get("/login", 200), `<html lang="en" data-theme="light">`)
+	guest.post("/theme", 200, "theme", "purple")
+	has(t, guest.get("/login", 200), `<html lang="en">`)
+
 	// Kevin gives Mom a recipe, which is then hers to change.
 	_, gift := kevin.post("/recipes", 200, "box", "kevins-recipes", "title", "Gift")
 	has(t, kevin.get(gift, 200), `<option value="moms-recipes">Mom (Mom&#39;s recipes)</option>`)
@@ -214,7 +238,7 @@ func TestJourney(t *testing.T) {
 	fw, _ := mw.CreateFormFile("file", "x.paprikarecipes")
 	_, _ = io.WriteString(fw, export)
 	mw.Close()
-	req, _ := http.NewRequest("POST", srv.URL+"/import/paprika", &form)
+	req, _ = http.NewRequest("POST", srv.URL+"/import/paprika", &form)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	body, _ = mom.do(req, 200)
 	has(t, body, "1 recipe imported")

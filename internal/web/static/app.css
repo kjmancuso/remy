@@ -3,12 +3,23 @@
   color-scheme: light dark;
   --bg: #e8eeea; --card: #fff; --ink: #1b2a24; --soft: #55665e; --edge: #c3d0c9;
   --brand: #1f4d3a; --on-brand: #fff; --link: #17573f; --rule: #d1373f; --line: #c5dae8; --bad: #b3261e; --note: #fff3c9;
+  --star: #a87400; --on-soft: #fff;
   --green: #3c8a64; --red: #d1373f; --blue: #3a78b5; --yellow: #d9a520; --plum: #8a4b86; --slate: #64748b;
 }
-@media (prefers-color-scheme: dark) { :root {
+/* Dark colors, twice: when the device asks for them, and when chosen in Remy.
+   Keep the two the same. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
   --bg: #121b17; --card: #1d2924; --ink: #e8efeb; --soft: #a3b4ab; --edge: #3a4b43;
   --brand: #1c4534; --link: #8fd3b2; --rule: #e0656b; --line: #2f4653; --bad: #ff9a92; --note: #413a1c;
+  --star: #efc04a; --on-soft: #121b17;
 } }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #121b17; --card: #1d2924; --ink: #e8efeb; --soft: #a3b4ab; --edge: #3a4b43;
+  --brand: #1c4534; --link: #8fd3b2; --rule: #e0656b; --line: #2f4653; --bad: #ff9a92; --note: #413a1c;
+  --star: #efc04a; --on-soft: #121b17;
+}
+:root[data-theme=light] { color-scheme: light }
 .c-green { --c: var(--green) } .c-red { --c: var(--red) } .c-blue { --c: var(--blue) }
 .c-yellow { --c: var(--yellow) } .c-plum { --c: var(--plum) } .c-slate { --c: var(--slate) } .c-none { --c: var(--soft) }
 
@@ -30,6 +41,8 @@ main { max-width: 74rem; margin: 0 auto; padding: 1.25rem 1rem 6rem }
 .top nav a { padding: .5rem .75rem; border-radius: 6px } .top nav a:hover { background: #ffffff1f }
 .top nav [aria-current] { background: #ffffff2e; font-weight: 600 }
 .me, .people { margin-left: auto } .people + .me { margin-left: 0 } .people[aria-current] { font-weight: 600; text-decoration: underline !important; text-underline-offset: .3em }
+.theme { margin-left: auto; color: var(--on-brand) } .me + .theme { margin-left: -.75rem }
+.theme summary { display: flex; padding: .7rem; border-radius: 6px; cursor: pointer } .theme summary:hover { background: #ffffff1f }
 
 button, .button, input, select, textarea { font: inherit; color: inherit }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 6px;
@@ -55,6 +68,9 @@ label { display: block; font-weight: 600 } label input, label select, label text
 .empty { padding: 3rem 1rem; text-align: center; color: var(--soft) }
 .bar { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: space-between; margin: 1rem 0 }
 .filters { display: flex; gap: .5rem; flex: 1 1 24rem; max-width: 44rem } .filters input { flex: 1 1 10rem; min-width: 0; width: auto } .filters select { flex: 0 1 auto; min-width: 0 }
+.view { display: flex; align-self: start; border: 1px solid var(--edge); border-radius: 6px; background: var(--card) }
+.view a { display: flex; align-items: center; min-height: calc(2.75rem - 2px); padding: 0 .9rem; color: inherit; text-decoration: none; border-radius: 5px } .view a:hover { text-decoration: underline }
+.view [aria-current] { background: var(--brand); color: var(--on-brand); font-weight: 600 }
 .about { margin-bottom: 1rem; color: var(--soft) }
 
 /* Divider tabs, one per box */
@@ -64,7 +80,7 @@ label { display: block; font-weight: 600 } label input, label select, label text
 .tab[aria-current] { background: var(--c); color: #fff } .tab[aria-current] span { color: inherit }
 .tab.c-yellow[aria-current] { color: #1b2a24 }
 .tab.add { background: none; align-self: center; color: var(--link) }
-@media (prefers-color-scheme: dark) { .tab.c-none[aria-current] { color: #121b17 } }
+.tab.c-none[aria-current] { color: var(--on-soft) }
 
 /* On wider screens the tabs stay in view, so a card can be dragged to them from
    anywhere on the page. The shadow covers cards passing by at the sides. */
@@ -87,8 +103,14 @@ label { display: block; font-weight: 600 } label input, label select, label text
 .card img { width: 100%; aspect-ratio: 3/2; object-fit: cover; flex: 1 0 auto }
 .peek { flex: 1; font-size: .875rem; color: var(--soft) } .peek span { display: block; padding: .15rem 1rem; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .card .meta { display: flex; flex-wrap: wrap; gap: .1rem .75rem; padding: .5rem 1rem; font-size: .875rem; color: var(--soft); min-height: 2.3rem }
+/* The same cards as rows: photo, title, details. */
+.list { gap: 2px; grid-template-columns: minmax(0, 1fr) }
+.list .card a { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; align-items: center; min-height: 3.25rem; border-left: 4px solid var(--c) }
+.list .card h2 { grid-area: 1 / 2; padding: .4rem 1rem; border: 0 }
+.list .card img { grid-area: 1 / 1; width: 4rem; height: 3.25rem; aspect-ratio: auto }
+.list .card .meta { grid-area: 1 / 3; justify-content: end; padding: .4rem 1rem .4rem 0; min-height: 0 }
 .who::before { content: ""; display: inline-block; width: .65em; height: .65em; border-radius: 2px; background: var(--c); margin-right: .4em }
-.stars { color: #a87400; white-space: nowrap } @media (prefers-color-scheme: dark) { .stars { color: #efc04a } }
+.stars { color: var(--star); white-space: nowrap }
 
 .recipe { background: var(--card); border-radius: 6px; box-shadow: 0 1px 4px #0003; border-top: 8px solid var(--c) }
 .recipe > header { display: grid; gap: 1.5rem; padding: 1.5rem; border-bottom: 2px solid var(--rule) }
@@ -100,6 +122,9 @@ label { display: block; font-weight: 600 } label input, label select, label text
 .tools { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1rem 1.5rem }
 .pop { position: relative } .pop summary { list-style: none } .pop summary::-webkit-details-marker { display: none }
 .pop form { position: absolute; z-index: 5; top: calc(100% + .4rem); left: 0; width: 17rem; padding: 1rem; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 6px 20px #0004 }
+.theme form { z-index: 8; left: auto; right: 0; width: 12rem; padding: .35rem; color: var(--ink) }
+.theme button { width: 100%; justify-content: space-between; border: 0; background: none } .theme button:hover { background: var(--bg) }
+.theme [aria-pressed=true] { font-weight: 600 } .theme [aria-pressed=true]::after { content: "✓" / "" }
 .body { display: grid; gap: 2rem; padding: .5rem 1.5rem 2rem; font-size: 1.1rem }
 .scale { display: flex; gap: .25rem; margin: .75rem 0; align-items: center }
 .scale a { min-width: 2.75rem; min-height: 2.5rem; display: grid; place-items: center; border-radius: 6px; text-decoration: none } .scale [aria-current] { background: var(--brand); color: var(--on-brand) }
@@ -139,6 +164,9 @@ li.head { font-weight: 700; padding: .9rem 0 .3rem }
   .top nav { position: fixed; z-index: 7; inset: auto 0 0; background: var(--brand); justify-content: space-around; padding: .35rem .25rem calc(.35rem + env(safe-area-inset-bottom)) }
   .timers { bottom: 5rem } .sticky { bottom: 3.6rem }
   .filters { flex-wrap: wrap } .filters input { flex-basis: 100% } .filters select { flex: 1 } .js .filters button { display: none }
+  .list .card a { grid-template-columns: 4rem minmax(0, 1fr); align-content: center }
+  .list .card h2 { padding: .3rem .75rem }
+  .list .card img { grid-row: 1 / 3; height: 100%; min-height: 3.75rem } .list .card .meta { grid-area: 2 / 2; justify-content: start; padding: 0 .75rem .4rem } .list .card .meta:empty { display: none }
   .recipe { margin: 0 -1rem; border-radius: 0 } .recipe > header, .tools, .body { padding-left: 1rem; padding-right: 1rem }
 }
 @media print { .top, .tools, .scale, .timers, .flash { display: none } body, .recipe { background: #fff; color: #000; box-shadow: none } .body { grid-template-columns: 14rem 1fr; font-size: 1rem } .recipe > header img { max-height: 10rem } }

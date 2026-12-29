@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -25,6 +25,12 @@
   {{if .User.Admin}}<a class="people" href="/admin"{{if eq .Section "admin"}} aria-current="page"{{end}}>People</a>{{end}}
   <a class="me" href="/account">{{.User.Name}}</a>
   {{end}}
+  <details class="pop theme"><summary aria-label="Light or dark" title="Light or dark"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></summary>
+  <form method="post" action="/theme" data-theme-form>
+    <button name="theme" value="" aria-pressed="{{eq .Theme ""}}">Same as device</button>
+    <button name="theme" value="light" aria-pressed="{{eq .Theme "light"}}">Light</button>
+    <button name="theme" value="dark" aria-pressed="{{eq .Theme "dark"}}">Dark</button>
+  </form></details>
 </header>
 <main id="main">
 {{if .Flash}}<div class="flash" role="status"><span>{{.Flash}}</span>{{if .Undo}}<form method="post" action="{{.Undo}}"><input type="hidden" name="box" value="{{.UndoBox}}"><input type="hidden" name="stay" value="1"><button>Undo</button></form>{{end}}</div>{{end}}
