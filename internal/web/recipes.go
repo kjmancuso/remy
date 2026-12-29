@@ -1,0 +1,311 @@
+package web
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"remy/internal/importer"
+	"remy/internal/photo"
+	"remy/internal/store"
+)
+
+func (s *Server) library(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	q := r.URL.Query()
+	f := store.Filter{BoxID: q.Get("box"), Search: strings.TrimSpace(q.Get("q")), Category: q.Get("category"), Sort: q.Get("sort")}
+	boxes, err := s.store.Boxes(u)
+	if err != nil {
+		return err
+	}
+	var current *store.Box
+	total := 0
+	for i := range boxes {
+		total += boxes[i].Recipes
+		if boxes[i].ID == f.BoxID {
+			current = &boxes[i]
+		}
+	}
+	if f.BoxID != "" && current == nil {
+		return store.ErrNotFound
+	}
+	recipes, err := s.store.Recipes(u, f)
+	if err != nil {
+		return err
+	}
+	cats, err := s.store.Categories(u, f.BoxID)
+	if err != nil {
+		return err
+	}
+	title := "Recipes"
+	if current != nil {
+		title = current.Name
+	}
+	return s.show(w, r, u, "library", title, map[string]any{
+		"Boxes": boxes, "Box": current, "Total": total, "Recipes": recipes, "Categories": cats, "Filter": f,
+		"Filtered": f.Search != "" || f.Category != "",
+	})
+}
+
+func (s *Server) editableBoxes(u *store.User) ([]store.Box, error) {
+	boxes, err := s.store.Boxes(u)
+	var out []store.Box
+	for _, b := range boxes {
+		if b.CanEdit() {
+			out = append(out, b)
+		}
+	}
+	return out, err
+}
+
+func parseScale(s string) float64 {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || !(f > 0 && f <= 100) {
+		return 1
+	}
+	return f
+}
+
+func (s *Server) recipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	rec, err := s.store.Recipe(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	boxes, err := s.editableBoxes(u)
+	if err != nil {
+		return err
+	}
+	return s.show(w, r, u, "recipe", rec.Title, map[string]any{
+		"R": rec, "Boxes": boxes, "Scale": parseScale(r.URL.Query().Get("scale")), "Scales": []float64{0.5, 1, 2, 3},
+		"Slots": store.Slots, "Today": time.Now().Format(time.DateOnly),
+	})
+}
+
+// form is the data behind the recipe editor.
+type form struct {
+	R        store.Recipe
+	BoxID    string
+	Boxes    []store.Box
+	PhotoURL string // picture to download on saving
+	Error    string
+	Notice   string
+}
+
+func (s *Server) showForm(w http.ResponseWriter, r *http.Request, u *store.User, f form) error {
+	var err error
+	if f.Boxes, err = s.editableBoxes(u); err != nil {
+		return err
+	}
+	if len(f.Boxes) == 0 {
+		return s.redirect(w, r, "/boxes", "!Make a box first, so there is somewhere to put the recipe.")
+	}
+	title, code := "Add a recipe", http.StatusOK
+	if f.R.ID != "" {
+		title = "Edit " + f.R.Title
+	}
+	if f.Error != "" {
+		code = http.StatusUnprocessableEntity
+	}
+	return s.render(w, r, u, code, "edit", title, f)
+}
+
+func (s *Server) newRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	return s.showForm(w, r, u, form{BoxID: r.URL.Query().Get("box")})
+}
+
+func (s *Server) editRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	rec, err := s.store.Recipe(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if !rec.CanEdit() {
+		return store.ErrForbidden
+	}
+	return s.showForm(w, r, u, form{R: rec, BoxID: rec.Box.ID})
+}
+
+func (s *Server) saveRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := r.ParseMultipartForm(8 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		return err
+	}
+	split := func(name, sep string) []string {
+		return strings.Split(strings.ReplaceAll(r.FormValue(name), "\r\n", "\n"), sep)
+	}
+	rating, _ := strconv.Atoi(r.FormValue("rating"))
+	f := form{BoxID: r.FormValue("box"), PhotoURL: r.FormValue("photo_url"), R: store.Recipe{
+		ID: r.PathValue("id"), Title: r.FormValue("title"), Description: r.FormValue("description"),
+		Ingredients: split("ingredients", "\n"), Directions: split("directions", "\n"), Notes: r.FormValue("notes"),
+		Nutrition: r.FormValue("nutrition"), Source: r.FormValue("source"), SourceURL: r.FormValue("source_url"),
+		Servings: r.FormValue("servings"), PrepTime: r.FormValue("prep_time"), CookTime: r.FormValue("cook_time"),
+		TotalTime: r.FormValue("total_time"), Rating: rating, Categories: split("categories", ","),
+	}}
+
+	var pic *store.Photo
+	warning := ""
+	file, _, err := r.FormFile("photo")
+	switch {
+	case err == nil:
+		defer file.Close()
+		b, err := io.ReadAll(file)
+		if err != nil {
+			return err
+		}
+		if pic, err = photo.Process(b); err != nil {
+			f.Error = "The recipe isn't saved yet: " + err.Error() + "."
+			return s.showForm(w, r, u, f)
+		}
+	case f.PhotoURL != "" && r.FormValue("remove_photo") == "":
+		b, err := s.fetch.Image(r.Context(), f.PhotoURL)
+		if err == nil {
+			pic, err = photo.Process(b)
+		}
+		if err != nil {
+			warning = "!Saved, but the photo couldn't be downloaded."
+		}
+	}
+
+	id := f.R.ID
+	if id == "" {
+		id, err = s.store.CreateRecipe(u, f.BoxID, f.R, pic)
+	} else {
+		err = s.store.UpdateRecipe(u, f.BoxID, f.R, pic, r.FormValue("remove_photo") != "")
+	}
+	var invalid store.Invalid
+	if errors.As(err, &invalid) {
+		f.Error = string(invalid)
+		return s.showForm(w, r, u, f)
+	}
+	if err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/recipes/"+id, warning)
+}
+
+func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	rec, err := s.store.Recipe(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteRecipe(u, rec.ID); err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/?box="+rec.Box.ID, rec.Title+" was moved to the trash folder.")
+}
+
+func (s *Server) copyRecipe(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	id, err := s.store.CopyRecipe(u, r.PathValue("id"), r.FormValue("box"))
+	if err != nil {
+		return err
+	}
+	rec, err := s.store.Recipe(u, id)
+	if err != nil {
+		return err
+	}
+	return s.redirect(w, r, "/recipes/"+id, "This is your copy, in "+rec.Box.Name+". Changing it leaves the original alone.")
+}
+
+func (s *Server) photo(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	p, err := s.store.Photo(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	b := p.Full
+	if r.URL.Query().Has("thumb") {
+		b = p.Thumb
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+	return nil
+}
+
+func (s *Server) importPage(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	boxes, err := s.editableBoxes(u)
+	if err != nil {
+		return err
+	}
+	return s.show(w, r, u, "import", "Import recipes", map[string]any{"Boxes": boxes, "BoxID": r.URL.Query().Get("box")})
+}
+
+func (s *Server) importURL(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	addr := strings.TrimSpace(r.FormValue("url"))
+	if addr != "" && !strings.Contains(addr, "://") {
+		addr = "https://" + addr
+	}
+	rec, img, err := s.fetch.Page(r.Context(), addr)
+	f := form{R: rec, BoxID: r.FormValue("box"), PhotoURL: img}
+	switch {
+	case errors.Is(err, importer.ErrNoRecipe):
+		f.Notice = "That page doesn't publish its recipe in a form Remy can read. The title and link are filled in; paste the rest."
+	case err != nil:
+		return store.Invalid("Import failed: " + err.Error() + ". You can still add the recipe by hand.")
+	default:
+		f.Notice = "Check that everything came through, then save."
+	}
+	return s.showForm(w, r, u, f)
+}
+
+func (s *Server) importPaprika(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		return err
+	}
+	defer r.MultipartForm.RemoveAll()
+	box, err := s.store.Box(u, r.FormValue("box"))
+	if err != nil {
+		return err
+	}
+	if !box.CanEdit() {
+		return store.ErrForbidden
+	}
+	file, head, err := r.FormFile("file")
+	if err != nil {
+		return store.Invalid("Choose a .paprikarecipes file.")
+	}
+	defer file.Close()
+	n, problems, err := importer.Paprika(file, head.Size, func(rec store.Recipe, p *store.Photo) error {
+		_, err := s.store.CreateRecipe(u, box.ID, rec, p)
+		return err
+	})
+	if err != nil && n == 0 && len(problems) == 0 {
+		return store.Invalid("Import failed: " + err.Error() + ".")
+	}
+	return s.show(w, r, u, "imported", "Import finished", map[string]any{"Box": box, "Count": n, "Problems": problems, "Err": err})
+}
+
+func (s *Server) exportBox(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	box, err := s.store.Box(u, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	recipes, err := s.store.Recipes(u, store.Filter{BoxID: box.ID})
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(box.ID)+".paprikarecipes")
+	out := importer.NewPaprikaWriter(w)
+	for _, rec := range recipes {
+		var p *store.Photo
+		if rec.HasPhoto {
+			if p, err = s.store.Photo(u, rec.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				break
+			}
+		}
+		if err = out.Add(rec, p); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = out.Close()
+	}
+	if err != nil {
+		// Part of the file is already sent; cut the connection so that the
+		// download fails instead of looking complete.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}} · Remy</title>
+<link rel="stylesheet" href="/static/app.css?v={{.Assets}}">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#1f4d3a">
+<script src="/static/app.js?v={{.Assets}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">Remy</a>
+  {{if .User}}
+  <nav aria-label="Main">
+    <a href="/"{{if or (eq .Section "") (eq .Section "recipes")}} aria-current="page"{{end}}>Recipes</a>
+    <a href="/plan"{{if eq .Section "plan"}} aria-current="page"{{end}}>Plan</a>
+    <a href="/groceries"{{if eq .Section "groceries"}} aria-current="page"{{end}}>Groceries</a>
+    <a href="/boxes"{{if eq .Section "boxes"}} aria-current="page"{{end}}>Boxes</a>
+  </nav>
+  <a class="me" href="/account">{{.User.Name}}</a>
+  {{end}}
+</header>
+<main id="main">
+{{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
+{{with .FlashErr}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>
+
+{{define "boxOptions"}}{{$sel := .Selected}}{{range .Boxes}}<option value="{{.ID}}"{{if eq .ID $sel}} selected{{end}}>{{.Name}}{{with .Keeper}} ({{.}}){{end}}</option>{{end}}{{end}}
+
+{{define "boxFields"}}
+<label>Box name <input name="name" value="{{.Box.Name}}" required maxlength="100" placeholder="Sunday dinners"></label>
+<label>Whose recipes are these? <input name="keeper" value="{{.Box.Keeper}}" maxlength="100" placeholder="Grandma Rose">
+  <small>They don't need an account.</small></label>
+<label>About this box <textarea name="description" rows="2">{{.Box.Description}}</textarea></label>
+<fieldset class="colors"><legend>Color</legend>
+{{$c := .Box.Color}}{{range .Colors}}<label class="c-{{.}}"><input type="radio" name="color" value="{{.}}"{{if eq . $c}} checked{{end}}><span>{{.}}</span></label>{{end}}
+</fieldset>
+{{end}}

@@ -1,0 +1,7 @@
+{{define "content"}}<form class="narrow stack" method="post" action="/login">
+<h1>Sign in</h1>
+<input type="hidden" name="next" value="{{.D}}">
+<label>Email <input name="email" type="email" required autocomplete="username" autofocus></label>
+<label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+<button class="primary">Sign in</button>
+</form>{{end}}

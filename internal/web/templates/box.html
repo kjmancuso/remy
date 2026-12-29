@@ -1,0 +1,17 @@
+{{define "content"}}{{$d := .D}}{{$b := .D.Box}}<div class="narrow stack">
+<p><a href="/?box={{$b.ID}}">Back to recipes</a></p>
+<h1>{{$b.Name}}</h1>
+{{if $d.InviteLink}}<div class="flash" role="status"><label>Send this link to the person you're inviting <input readonly value="{{$d.InviteLink}}" data-select></label><p>It works once, within 14 days, and won't be shown again.</p></div>{{end}}
+{{if $b.IsOwner}}<form class="stack panel" method="post" action="/boxes/{{$b.ID}}"><h2>Details</h2>{{template "boxFields" dict "Box" $b "Colors" $d.Colors}}<button class="primary">Save</button></form>
+{{else}}<p>{{with $b.Keeper}}Recipes from {{.}}. {{end}}{{$b.Description}}</p>{{end}}
+<section class="stack panel"><h2>Who can open it</h2>
+<ul class="members">{{range $m := $d.Members}}<li><div><b>{{.Name}}</b><small>{{.Email}}</small></div>
+{{if $b.IsOwner}}<form method="post" action="/boxes/{{$b.ID}}/members"><input type="hidden" name="email" value="{{.Email}}">
+<select name="role" aria-label="Role for {{.Name}}">{{range $d.Roles}}<option{{if eq . $m.Role}} selected{{end}}>{{.}}</option>{{end}}</select><button>Save</button><button name="remove" value="1">{{if eq .Email $d.Me}}Leave{{else}}Remove{{end}}</button></form>
+{{else}}<span>{{.Role}}</span>{{if eq .Email $d.Me}}<form method="post" action="/boxes/{{$b.ID}}/members" data-confirm="Leave this box? You'll need a new invitation to come back."><input type="hidden" name="email" value="{{.Email}}"><button name="remove" value="1">Leave</button></form>{{end}}{{end}}</li>{{end}}</ul>
+{{if $b.IsOwner}}<form method="post" action="/boxes/{{$b.ID}}/invite" class="inline"><label>Invite someone as <select name="role"><option value="viewer">viewer: read and copy</option><option value="editor">editor: add and change recipes</option><option value="owner">owner: also share and delete the box</option></select></label><button class="primary">Create link</button></form>{{end}}
+</section>
+<section class="stack panel"><h2>Export</h2><p>Download every recipe as a file that Paprika and Remy can both import.</p><p><a class="button" href="/boxes/{{$b.ID}}/export">Download recipes</a></p></section>
+{{if $b.IsOwner}}<form class="stack panel" method="post" action="/boxes/{{$b.ID}}/delete"><h2>Delete box</h2><p>This removes the box and its {{$b.Recipes}} recipe{{if ne $b.Recipes 1}}s{{end}} for everyone. The files are kept in the trash folder on the server.</p>
+<label>Type <b>{{$b.Name}}</b> to confirm <input name="confirm" required autocomplete="off"></label><button class="bad">Delete box</button></form>{{end}}
+</div>{{end}}

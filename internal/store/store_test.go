@@ -1,0 +1,272 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantErr(t *testing.T, got, want error) {
+	t.Helper()
+	if !errors.Is(got, want) {
+		t.Errorf("got error %v, want %v", got, want)
+	}
+}
+
+type fixture struct {
+	*Store
+	kevin, mom, eve *User
+	box             string // Grandma's, owned by kevin; mom views; eve has no access
+}
+
+func TestMain(m *testing.M) {
+	hashCost = bcrypt.MinCost
+	os.Exit(m.Run())
+}
+
+func setup(t *testing.T) fixture {
+	t.Parallel()
+	s, err := Open(t.TempDir())
+	check(t, err)
+	f := fixture{Store: s}
+	f.kevin, err = s.Setup("Kevin", "Kevin@example.com", "password1")
+	check(t, err)
+	f.box, err = s.CreateBox(f.kevin, Box{Name: "Grandma's Kitchen", Keeper: "Grandma Rose"})
+	check(t, err)
+	join := func(box, role, name string) *User {
+		tok, err := s.CreateInvite(f.kevin, box, role)
+		check(t, err)
+		u, _, err := s.SignUpWithInvite(tok, name, name+"@example.com", "password1")
+		check(t, err)
+		_, err = s.Invite(tok)
+		wantErr(t, err, ErrNotFound) // single use
+		return u
+	}
+	f.mom = join(f.box, Viewer, "mom")
+	f.eve = join(f.box, Viewer, "eve")
+	check(t, s.SetMember(f.eve, f.box, f.eve.Email, "")) // leaves
+	return f
+}
+
+func (f fixture) path(parts ...string) string {
+	return filepath.Join(append([]string{f.dir, "boxes"}, parts...)...)
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+func TestLayoutOnDisk(t *testing.T) {
+	f := setup(t)
+	if f.box != "grandmas-kitchen" {
+		t.Errorf("box folder %q", f.box)
+	}
+	pic := &Photo{[]byte("full"), []byte("thumb")}
+	id, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Crème Brûlée", Ingredients: []string{"1 cup cream", " "}}, pic)
+	check(t, err)
+	id2, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Creme brulee"}, nil)
+	check(t, err)
+	for _, n := range []string{"_box.json", "creme-brulee.json", "creme-brulee.jpg", "creme-brulee.thumb.jpg", "creme-brulee-2.json"} {
+		if !exists(f.path(f.box, n)) {
+			t.Errorf("missing %s", n)
+		}
+	}
+	// Renaming a recipe renames its files, photo included.
+	r, err := f.Recipe(f.kevin, id)
+	check(t, err)
+	r.Title = "Custard"
+	check(t, f.UpdateRecipe(f.kevin, f.box, r, nil, false))
+	p, err := f.Photo(f.kevin, id)
+	check(t, err)
+	if string(p.Full) != "full" || !exists(f.path(f.box, "custard.json")) || exists(f.path(f.box, "creme-brulee.json")) {
+		t.Error("rename didn't carry the files along")
+	}
+	// Moving to another box.
+	check(t, f.UpdateRecipe(f.kevin, "kevin-recipes", r, nil, false))
+	if !exists(f.path("kevin-recipes", "custard.jpg")) || exists(f.path(f.box, "custard.json")) {
+		t.Error("move didn't carry the files along")
+	}
+	// Deleting keeps the file in the trash.
+	check(t, f.DeleteRecipe(f.kevin, id2))
+	if m, _ := filepath.Glob(filepath.Join(f.dir, "trash", "*", f.box, "creme-brulee-2.json")); len(m) != 1 {
+		t.Error("deleted recipe isn't in the trash")
+	}
+	wantErr(t, f.DeleteRecipe(f.kevin, id2), ErrNotFound)
+}
+
+func TestHandEdits(t *testing.T) {
+	f := setup(t)
+	write := func(name, body string) { t.Helper(); check(t, os.WriteFile(f.path(f.box, name), []byte(body), 0o600)) }
+	fresh := func() { f.mu.Lock(); f.scanned = time.Time{}; f.mu.Unlock() }
+	write("pie.json", `{"title":"Pie","ingredients":["1 crust"]}`)
+	write("copy of pie.json", `{"title":"Pie","ingredients":["1 crust"]}`)
+	write("broken.json", `{"title":`)
+	fresh()
+	list, err := f.Recipes(f.kevin, Filter{BoxID: f.box})
+	check(t, err)
+	if len(list) != 2 || list[0].ID == "" || list[0].ID == list[1].ID {
+		t.Fatalf("got %+v", list)
+	}
+	// IDs survive a restart.
+	again, err := Open(f.dir)
+	check(t, err)
+	_, err = again.Recipe(f.kevin, list[0].ID)
+	check(t, err)
+	// A change on disk shows up, and an unreadable file is never overwritten.
+	write("pie.json", `{"id":"x1","title":"Better pie"}`)
+	fresh()
+	r, err := f.Recipe(f.kevin, "x1")
+	check(t, err)
+	if r.Title != "Better pie" {
+		t.Errorf("title %q", r.Title)
+	}
+	_, err = f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Broken"}, nil)
+	check(t, err)
+	if b, _ := os.ReadFile(f.path(f.box, "broken.json")); string(b) != `{"title":` {
+		t.Error("overwrote a file it couldn't read")
+	}
+}
+
+func TestPermissions(t *testing.T) {
+	f := setup(t)
+	id, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Pie"}, &Photo{[]byte("f"), []byte("t")})
+	check(t, err)
+	r, err := f.Recipe(f.mom, id)
+	check(t, err)
+
+	_, err = f.Recipe(f.eve, id)
+	wantErr(t, err, ErrNotFound)
+	_, err = f.Photo(f.eve, id)
+	wantErr(t, err, ErrNotFound)
+	_, err = f.Members(f.eve, f.box)
+	wantErr(t, err, ErrNotFound)
+	if l, _ := f.Recipes(f.eve, Filter{}); len(l) != 0 {
+		t.Error("eve can list recipes")
+	}
+	wantErr(t, f.AddMeal(f.eve, Meal{Date: "2026-01-01", Slot: "Lunch", RecipeID: id}), ErrNotFound)
+	eves, err := f.Boxes(f.eve)
+	check(t, err)
+	_, err = f.CopyRecipe(f.eve, id, eves[0].ID)
+	wantErr(t, err, ErrNotFound)
+
+	moms, err := f.Boxes(f.mom)
+	check(t, err)
+	own := moms[0]
+	if own.ID == f.box {
+		own = moms[1]
+	}
+	wantErr(t, f.UpdateRecipe(f.mom, f.box, r, nil, false), ErrForbidden)
+	wantErr(t, f.UpdateRecipe(f.mom, own.ID, r, nil, false), ErrForbidden) // moving it out
+	wantErr(t, f.DeleteRecipe(f.mom, id), ErrForbidden)
+	_, err = f.CreateRecipe(f.mom, f.box, Recipe{Title: "x"}, nil)
+	wantErr(t, err, ErrForbidden)
+	_, err = f.CreateInvite(f.mom, f.box, Owner)
+	wantErr(t, err, ErrForbidden)
+	wantErr(t, f.SetMember(f.mom, f.box, f.mom.Email, Owner), ErrForbidden)
+	wantErr(t, f.DeleteBox(f.mom, f.box, "Grandma's Kitchen"), ErrForbidden)
+	wantErr(t, f.UpdateBox(f.mom, f.box, Box{Name: "Mine"}), ErrForbidden)
+
+	// Viewers can copy, and the copy says where it came from.
+	cid, err := f.CopyRecipe(f.mom, id, own.ID)
+	check(t, err)
+	c, err := f.Recipe(f.mom, cid)
+	check(t, err)
+	if c.Origin != "Grandma Rose, Grandma's Kitchen" || !c.HasPhoto {
+		t.Errorf("copy: %+v", c)
+	}
+	_, err = f.Recipe(f.kevin, cid)
+	wantErr(t, err, ErrNotFound)
+
+	var inv Invalid
+	if err := f.SetMember(f.kevin, f.box, f.kevin.Email, ""); !errors.As(err, &inv) {
+		t.Errorf("last owner could leave: %v", err)
+	}
+	if err := f.DeleteBox(f.kevin, f.box, "wrong"); !errors.As(err, &inv) {
+		t.Errorf("deleted without confirmation: %v", err)
+	}
+	check(t, f.DeleteBox(f.kevin, f.box, "Grandma's Kitchen"))
+	if exists(f.path(f.box)) {
+		t.Error("box folder still there")
+	}
+}
+
+func TestAccounts(t *testing.T) {
+	f := setup(t)
+	_, err := f.Setup("Eve", "eve2@example.com", "password1")
+	wantErr(t, err, ErrForbidden)
+	u, err := f.Authenticate(" KEVIN@example.com", "password1")
+	check(t, err)
+	if _, err := f.Authenticate("kevin@example.com", "nope"); err == nil {
+		t.Error("wrong password accepted")
+	}
+	tok, err := f.CreateSession(u)
+	check(t, err)
+	_, err = f.SessionUser(tok)
+	check(t, err)
+	check(t, f.SetPassword("kevin@example.com", "password2"))
+	_, err = f.SessionUser(tok)
+	wantErr(t, err, ErrNotFound)
+	b, _ := os.ReadFile(f.accountsPath())
+	if strings.Contains(string(b), tok) {
+		t.Error("session token stored in the clear")
+	}
+	if st, _ := os.Stat(f.accountsPath()); st.Mode().Perm() != 0o600 {
+		t.Errorf("accounts.json mode %v", st.Mode())
+	}
+}
+
+func TestSearchAndKitchen(t *testing.T) {
+	f := setup(t)
+	id, err := f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Pie", Ingredients: []string{"2 apples"}, Categories: []string{"Dessert", "dessert"}}, nil)
+	check(t, err)
+	_, err = f.CreateRecipe(f.kevin, f.box, Recipe{Title: "Soup", Rating: 5}, nil)
+	check(t, err)
+	for q, n := range map[string]int{"APPLE pie": 1, "rose": 2, "apple soup": 0, "%": 0, "": 2} {
+		if l, _ := f.Recipes(f.kevin, Filter{Search: q}); len(l) != n {
+			t.Errorf("search %q found %d, want %d", q, len(l), n)
+		}
+	}
+	if l, _ := f.Recipes(f.kevin, Filter{Category: "DESSERT"}); len(l) != 1 || len(l[0].Categories) != 1 {
+		t.Errorf("category: %+v", l)
+	}
+	if l, _ := f.Recipes(f.kevin, Filter{Sort: "rating"}); l[0].Title != "Soup" {
+		t.Error("rating sort")
+	}
+
+	check(t, f.AddGroceries(f.mom, []GroceryLine{{"2 onions, chopped", "Pie"}, {"1 onion", "Soup"}, {"1 lb onions", ""}, {"salt", ""}, {"Salt", ""}}))
+	g, err := f.Groceries(f.mom)
+	check(t, err)
+	if len(g) != 3 {
+		t.Fatalf("groceries: %+v", g)
+	}
+	for _, i := range g {
+		if len(i.For) == 2 && i.Quantity != 3 {
+			t.Errorf("not summed: %+v", i)
+		}
+		wantErr(t, f.CheckGrocery(f.kevin, i.ID, true), ErrNotFound) // not his list
+	}
+	check(t, f.CheckGrocery(f.mom, g[0].ID, true))
+	check(t, f.ClearCheckedGroceries(f.mom))
+	if g, _ = f.Groceries(f.mom); len(g) != 2 {
+		t.Errorf("after clearing: %+v", g)
+	}
+
+	check(t, f.AddMeal(f.mom, Meal{Date: "2026-01-05", Slot: "Dinner", RecipeID: id}))
+	check(t, f.AddMeal(f.mom, Meal{Date: "2026-01-05", Slot: "Lunch", Title: "Leftovers"}))
+	check(t, f.SetMember(f.kevin, f.box, f.mom.Email, "")) // recipe no longer shared
+	m, err := f.Meals(f.mom, "2026-01-05", "2026-01-12")
+	check(t, err)
+	if len(m) != 2 || m[0].Title != "Leftovers" || m[1].Title != "Pie" || m[1].RecipeID != "" {
+		t.Errorf("meals: %+v", m)
+	}
+}

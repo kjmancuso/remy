@@ -1,0 +1,237 @@
+package store
+
+import (
+	"cmp"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	Owner  = "owner"  // everything, including sharing and deleting the box
+	Editor = "editor" // add, change and delete recipes
+	Viewer = "viewer" // read, cook and copy
+)
+
+func validRole(r string) bool { return r == Owner || r == Editor || r == Viewer }
+
+var Colors = []string{"green", "red", "blue", "yellow", "plum", "slate"}
+
+// Box is a collection of recipes. Keeper is whose recipes they are, as plain
+// text: that person does not need an account. Who can open the box is decided
+// only by Members, which maps an account's email to a role.
+type Box struct {
+	Name        string            `json:"name"`
+	Keeper      string            `json:"keeper"`
+	Description string            `json:"description,omitempty"`
+	Color       string            `json:"color"`
+	Created     time.Time         `json:"created"`
+	Members     map[string]string `json:"members"`
+
+	// Filled in on read.
+	ID      string `json:"-"` // folder name
+	Role    string `json:"-"` // the acting user's role
+	Recipes int    `json:"-"`
+}
+
+func (b Box) CanEdit() bool { return b.Role == Owner || b.Role == Editor }
+func (b Box) IsOwner() bool { return b.Role == Owner }
+
+// Label names the box together with whose recipes it holds.
+func (b Box) Label() string {
+	if b.Keeper == "" {
+		return b.Name
+	}
+	return b.Keeper + ", " + b.Name
+}
+
+func (b Box) withMember(email, role string) Box {
+	b.Members = maps.Clone(b.Members)
+	if b.Members == nil {
+		b.Members = map[string]string{}
+	}
+	b.Members[email] = role
+	return b
+}
+
+func (b *Box) clean() error {
+	b.Name, b.Keeper, b.Description = strings.TrimSpace(b.Name), strings.TrimSpace(b.Keeper), strings.TrimSpace(b.Description)
+	if b.Name == "" {
+		return Invalid("Give the box a name.")
+	}
+	if !slices.Contains(Colors, b.Color) {
+		b.Color = Colors[0]
+	}
+	return nil
+}
+
+// view is the box as seen by someone with the given role.
+func (b *boxDir) view(role string) Box {
+	v := b.meta
+	v.ID, v.Role, v.Recipes = b.slug, role, 0
+	if !slices.Contains(Colors, v.Color) {
+		v.Color = Colors[0]
+	}
+	v.Members = maps.Clone(v.Members)
+	for _, r := range b.recipes {
+		if r.ok {
+			v.Recipes++
+		}
+	}
+	return v
+}
+
+// box finds a box the user is a member of. If roles are given, the user must
+// have one of them.
+func (s *Store) box(u *User, id string, roles ...string) (*boxDir, error) {
+	b := s.boxes[id]
+	if b == nil || !b.ok || !validRole(b.meta.Members[u.Email]) {
+		return nil, ErrNotFound
+	}
+	if len(roles) > 0 && !slices.Contains(roles, b.meta.Members[u.Email]) {
+		return nil, ErrForbidden
+	}
+	return b, nil
+}
+
+func (s *Store) saveBox(id string, b Box) error {
+	return writeJSON(filepath.Join(s.boxPath(id), boxFile), b)
+}
+
+func (s *Store) createBox(u *User, b Box) (string, error) {
+	if err := b.clean(); err != nil {
+		return "", err
+	}
+	b.Created = time.Now().UTC().Truncate(time.Second)
+	b.Members = map[string]string{u.Email: Owner}
+	slug := slugify(b.Name, "box")
+	if b.Name == "My recipes" { // everyone starts with one of these
+		slug = slugify(b.Keeper+" recipes", "box")
+	}
+	slug = freeSlug(filepath.Join(s.dir, "boxes"), slug, "")
+	if err := os.Mkdir(s.boxPath(slug), 0o700); err != nil {
+		return "", err
+	}
+	return slug, s.saveBox(slug, b)
+}
+
+func (s *Store) CreateBox(u *User, b Box) (id string, err error) {
+	err = s.write(func() error {
+		id, err = s.createBox(u, b)
+		return err
+	})
+	return id, err
+}
+
+// Boxes lists the user's boxes, oldest first.
+func (s *Store) Boxes(u *User) (out []Box, err error) {
+	err = s.read(func() error {
+		for id := range s.boxes {
+			if b, err := s.box(u, id); err == nil {
+				out = append(out, b.view(b.meta.Members[u.Email]))
+			}
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Box) int { return cmp.Or(a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID)) })
+	return out, err
+}
+
+func (s *Store) Box(u *User, id string) (out Box, err error) {
+	err = s.read(func() error {
+		b, err := s.box(u, id)
+		if err == nil {
+			out = b.view(b.meta.Members[u.Email])
+		}
+		return err
+	})
+	return out, err
+}
+
+// UpdateBox changes a box's name, keeper, description and color. Its folder
+// keeps its name so that links to it still work.
+func (s *Store) UpdateBox(u *User, id string, in Box) error {
+	if err := in.clean(); err != nil {
+		return err
+	}
+	return s.write(func() error {
+		b, err := s.box(u, id, Owner)
+		if err != nil {
+			return err
+		}
+		m := b.meta
+		m.Name, m.Keeper, m.Description, m.Color = in.Name, in.Keeper, in.Description, in.Color
+		return s.saveBox(id, m)
+	})
+}
+
+// DeleteBox moves a box to the trash. confirm must be its name.
+func (s *Store) DeleteBox(u *User, id, confirm string) error {
+	return s.write(func() error {
+		b, err := s.box(u, id, Owner)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(confirm) != b.meta.Name {
+			return Invalid("The name you typed doesn't match, so the box was not deleted.")
+		}
+		return s.toTrash(s.boxPath(id), trashStamp())
+	})
+}
+
+type Member struct{ Name, Email, Role string }
+
+func (s *Store) Members(u *User, boxID string) (out []Member, err error) {
+	err = s.read(func() error {
+		b, err := s.box(u, boxID)
+		if err != nil {
+			return err
+		}
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		for email, role := range b.meta.Members {
+			m := Member{email, email, role}
+			if acc := a.user(email); acc != nil {
+				m.Name = acc.Name
+			}
+			out = append(out, m)
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b Member) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Email, b.Email)) })
+	return out, err
+}
+
+// SetMember changes a member's role; an empty role removes them. Owners can
+// change anyone, everyone can remove themselves, and a box always keeps at
+// least one owner.
+func (s *Store) SetMember(u *User, boxID, email, role string) error {
+	if role != "" && !validRole(role) {
+		return Invalid("Unknown role.")
+	}
+	return s.write(func() error {
+		b, err := s.box(u, boxID)
+		if err != nil {
+			return err
+		}
+		if b.meta.Members[u.Email] != Owner && !(email == u.Email && role == "") {
+			return ErrForbidden
+		}
+		if _, ok := b.meta.Members[email]; !ok {
+			return ErrNotFound
+		}
+		m := b.meta.withMember(email, role)
+		if role == "" {
+			delete(m.Members, email)
+		}
+		if !slices.Contains(slices.Collect(maps.Values(m.Members)), Owner) {
+			return Invalid("A box needs at least one owner. Make someone else an owner first.")
+		}
+		return s.saveBox(boxID, m)
+	})
+}

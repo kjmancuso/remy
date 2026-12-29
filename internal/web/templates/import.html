@@ -1,0 +1,17 @@
+{{define "content"}}{{$d := .D}}<div class="narrow stack"><h1>Import recipes</h1>
+{{if $d.Boxes}}
+<form class="stack panel" method="post" action="/import/url">
+<h2>From a web page</h2>
+<label>Address <input name="url" inputmode="url" required placeholder="https://"></label>
+<label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
+<button class="primary">Fetch recipe</button><small>You can check it before saving.</small>
+</form>
+<form class="stack panel" method="post" action="/import/paprika" enctype="multipart/form-data">
+<h2>From Paprika</h2>
+<p>In Paprika, export your recipes in the Paprika Recipe Format, then choose the .paprikarecipes file.</p>
+<label>File <input type="file" name="file" required accept=".paprikarecipes"></label>
+<label>Into <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
+<button class="primary">Import file</button><small>Importing the same file twice makes duplicates.</small>
+</form>
+{{else}}<p>You need a box to put recipes in. <a href="/boxes#new">Make one</a></p>{{end}}
+</div>{{end}}

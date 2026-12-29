@@ -1,0 +1,9 @@
+{{define "content"}}{{$d := .D}}<div class="narrow stack"><h1>Groceries</h1>
+<form class="inline" method="post" action="/groceries"><input name="text" required placeholder="2 lb onions" aria-label="Add an item"><button class="primary">Add</button></form>
+{{range $d.Aisles}}<section class="aisle"><h2>{{.Name}}</h2><ul>{{range .Items}}<li{{if .Checked}} class="done"{{end}}><form method="post" action="/groceries/{{.ID}}/check" data-check><input type="hidden" name="checked" value="{{if .Checked}}false{{else}}true{{end}}">
+<button role="checkbox" aria-checked="{{.Checked}}"><i></i><span><b>{{.Name}}</b>{{with .Amount}} {{.}}{{end}}{{if .For}}<small>{{join .For ", "}}</small>{{end}}</span></button></form></li>{{end}}</ul></section>
+{{else}}<p class="empty">Your list is empty. Type an item above, or use “Add to groceries” on a recipe.</p>{{end}}
+{{if $d.Aisles}}<form method="post" action="/groceries/clear"><button>Clear checked items</button></form>{{end}}
+<section class="panel stack" id="pantry"><h2>Always in the pantry</h2><p>Staples you keep on hand start unticked when you add a recipe's ingredients.</p>
+{{if $d.Pantry}}<ul class="chips">{{range $d.Pantry}}<li>{{.}}<form method="post" action="/pantry/delete"><input type="hidden" name="name" value="{{.}}"><button class="x" aria-label="Remove {{.}}">×</button></form></li>{{end}}</ul>{{end}}
+<form class="inline" method="post" action="/pantry"><input name="name" required placeholder="olive oil" aria-label="Add a staple"><button>Add staple</button></form></section></div>{{end}}

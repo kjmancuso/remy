@@ -1,0 +1,6 @@
+# This base runs as an unprivileged user whose home, /home/nonroot, is writable
+# and is the working directory, so recipes are kept in /home/nonroot/data.
+defaultBaseImage: gcr.io/distroless/static-debian12:nonroot
+defaultPlatforms:
+  - linux/amd64
+  - linux/arm64

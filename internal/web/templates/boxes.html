@@ -1,0 +1,5 @@
+{{define "content"}}{{$d := .D}}<div class="narrow stack"><h1>Recipe boxes</h1>
+<ul class="boxlist">{{range $d.Boxes}}<li class="c-{{.Color}}"><a href="/?box={{.ID}}"><b>{{.Name}}</b><span>{{with .Keeper}}{{.}}, {{end}}{{.Recipes}} recipe{{if ne .Recipes 1}}s{{end}}</span></a><a href="/boxes/{{.ID}}">{{if .IsOwner}}Share or change{{else}}Details{{end}}</a></li>{{end}}</ul>
+<form class="stack panel" id="new" method="post" action="/boxes"><h2>New box</h2>
+{{template "boxFields" dict "Box" $d.New "Colors" $d.Colors}}
+<button class="primary">Make box</button></form></div>{{end}}

@@ -1,0 +1,35 @@
+{{define "content"}}{{$d := .D}}{{$r := .D.R}}
+<form class="stack editor" method="post" enctype="multipart/form-data" action="/recipes{{with $r.ID}}/{{.}}{{end}}">
+<h1>{{.Title}}</h1>
+{{with $d.Error}}<p class="flash bad" role="alert">{{.}}</p>{{end}}
+{{with $d.Notice}}<p class="flash" role="status">{{.}}</p>{{end}}
+<label>Title <input name="title" value="{{$r.Title}}" required maxlength="300"></label>
+<div class="row">
+<label>Box <select name="box">{{template "boxOptions" dict "Boxes" $d.Boxes "Selected" $d.BoxID}}</select></label>
+<label>Categories <input name="categories" value="{{join $r.Categories ", "}}" placeholder="Dessert, Holiday"></label>
+</div>
+<label>Description <textarea name="description" rows="2">{{$r.Description}}</textarea></label>
+<div class="row">
+<label>Servings <input name="servings" value="{{$r.Servings}}" placeholder="4"></label>
+<label>Prep time <input name="prep_time" value="{{$r.PrepTime}}" placeholder="15 min"></label>
+<label>Cook time <input name="cook_time" value="{{$r.CookTime}}" placeholder="1 hr"></label>
+<label>Total time <input name="total_time" value="{{$r.TotalTime}}"></label>
+<label>Rating <select name="rating">{{range $i, $l := list "Not rated" "1 star" "2 stars" "3 stars" "4 stars" "5 stars"}}<option value="{{$i}}"{{if eq $i $r.Rating}} selected{{end}}>{{$l}}</option>{{end}}</select></label>
+</div>
+<div class="row two">
+<label>Ingredients <textarea name="ingredients" rows="14">{{join $r.Ingredients "\n"}}</textarea><small>One per line. End a line with a colon to make it a heading.</small></label>
+<label>Directions <textarea name="directions" rows="14">{{join $r.Directions "\n"}}</textarea><small>One step per line.</small></label>
+</div>
+<label>Notes <textarea name="notes" rows="4">{{$r.Notes}}</textarea></label>
+<label>Nutrition <textarea name="nutrition" rows="2">{{$r.Nutrition}}</textarea></label>
+<div class="row">
+<label>Source <input name="source" value="{{$r.Source}}" placeholder="Church cookbook, 1962"></label>
+<label>Source link <input name="source_url" type="url" value="{{$r.SourceURL}}"></label>
+</div>
+<label>Photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+{{if $d.PhotoURL}}<input type="hidden" name="photo_url" value="{{$d.PhotoURL}}"><label class="check"><input type="checkbox" name="remove_photo" value="1"> Don't use the photo from the web page</label>
+{{else if $r.HasPhoto}}<label class="check"><input type="checkbox" name="remove_photo" value="1"> Remove the current photo</label>{{end}}
+<div class="actions"><button class="primary">Save recipe</button> <a class="button" href="{{if $r.ID}}/recipes/{{$r.ID}}{{else}}/{{end}}">Cancel</a></div>
+</form>
+{{if $r.ID}}<form class="danger" method="post" action="/recipes/{{$r.ID}}/delete" data-confirm="Delete this recipe? It will be moved to the trash folder on the server."><button>Delete recipe</button></form>{{end}}
+{{end}}

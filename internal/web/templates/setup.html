@@ -1,0 +1,8 @@
+{{define "content"}}<form class="narrow stack" method="post" action="/setup">
+<h1>Welcome to Remy</h1>
+<p>Create the first account. After that, people join when you invite them to a recipe box.</p>
+<label>Your name <input name="name" required autocomplete="name" autofocus></label>
+<label>Email <input name="email" type="email" required autocomplete="username"></label>
+<label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"><small>At least 8 characters.</small></label>
+<button class="primary">Create account</button>
+</form>{{end}}

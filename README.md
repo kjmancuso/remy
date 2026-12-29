@@ -1,0 +1,100 @@
+# Remy
+
+A recipe manager for a family. Recipes live in boxes: yours, your mother's, the
+ones your grandmother left you. Each box says whose recipes it holds, and you
+choose who can open it.
+
+![The recipe library, with a tab for each box](docs/library.png)
+
+## A look around
+
+A recipe, with ingredients you can scale and times you can tap to start a timer:
+
+![An apple pie recipe from Grandma Rose's box](docs/recipe.png)
+
+The week's meals:
+
+![The meal plan for one week](docs/plan.png)
+
+<p>
+  <img src="docs/groceries.png" width="60%" alt="A grocery list grouped by aisle, with pantry staples below">
+  <img src="docs/phone.png" width="30%" alt="The apple pie recipe on a phone">
+</p>
+
+## Run it
+
+    go build -o remy .
+    ./remy
+
+Open http://localhost:8080 and create the first account. Everyone after that
+joins through an invitation link, made on a box's page.
+
+| Flag    | Environment | Default          |                              |
+|---------|-------------|------------------|------------------------------|
+| `-addr` | `REMY_ADDR` | `localhost:8080` | address to listen on         |
+| `-data` | `REMY_DATA` | `data`           | folder that holds everything |
+
+To use Remy from a phone on your home network, run `./remy -addr :8080` and open
+`http://<your computer's address>:8080`. Before putting it on the internet, place
+it behind a proxy that provides HTTPS, such as Caddy, and have the proxy send
+`X-Forwarded-Proto`. "Keep screen on" also needs HTTPS.
+
+Forgotten password: `./remy passwd mom@example.com`
+
+### In a container
+
+Each push to `main` publishes an image for amd64 and arm64:
+
+    docker run -d --name remy -p 8080:8080 \
+      -e REMY_ADDR=:8080 -e TZ=America/New_York \
+      -v remy:/home/nonroot ghcr.io/kjmancuso/remy:latest
+
+Recipes are kept in the `remy` volume. `REMY_ADDR` is needed because Remy
+otherwise listens only inside the container, and `TZ` decides when the meal plan
+moves to the next day. To set a forgotten password:
+
+    docker exec -i remy /ko-app/remy passwd mom@example.com
+
+## Boxes, keepers and members
+
+- The **keeper** is whose recipes they are. It is only a name, so a grandparent
+  can have a box without having an account.
+- **Members** are accounts that can open the box. A *viewer* reads and copies,
+  an *editor* also changes recipes, and an *owner* also shares or deletes the box.
+- Copying a recipe into your own box leaves the original alone and records where
+  it came from.
+
+Meal plans, grocery lists and pantry staples belong to each person.
+
+## The files
+
+    data/
+      accounts.json                 logins, sessions, invitations (keep private)
+      kitchen/<user>.json           one person's plan, groceries and pantry
+      boxes/grandmas-kitchen/
+        _box.json                   name, keeper, members
+        apple-pie.json              one recipe
+        apple-pie.jpg               its photo, plus apple-pie.thumb.jpg
+      trash/                        deleted recipes and boxes; empty it by hand
+
+To back up, copy the folder. You can edit or add files while Remy runs, and the
+changes appear within a second or so. A new recipe only needs a title; Remy adds
+an `id`. A file that isn't valid JSON is skipped and named in the log. Run only
+one Remy server per data folder.
+
+## Importing
+
+- **Web pages** that publish schema.org recipe data, as most recipe sites do.
+  Some sites block automated requests; add those by hand.
+- **Paprika** exports (`.paprikarecipes`). Boxes can be exported in the same format.
+
+## Develop
+
+    go test ./...
+
+GitHub Actions runs the tests, then builds the image with [ko](https://ko.build).
+Pushing a tag such as `v1.0.0` publishes an image with that tag.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,184 @@
+package web
+
+import (
+	"bytes"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+
+	"remy/internal/store"
+)
+
+type browser struct {
+	t    *testing.T
+	base string
+	c    *http.Client
+}
+
+func newBrowser(t *testing.T, base string) *browser {
+	jar, _ := cookiejar.New(nil)
+	return &browser{t, base, &http.Client{Jar: jar}}
+}
+
+func (b *browser) do(req *http.Request, code int) (string, string) {
+	b.t.Helper()
+	res, err := b.c.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != code {
+		b.t.Fatalf("%s %s: status %d, want %d\n%s", req.Method, req.URL, res.StatusCode, code, body)
+	}
+	return string(body), res.Request.URL.RequestURI()
+}
+
+func (b *browser) get(path string, code int) string {
+	b.t.Helper()
+	req, _ := http.NewRequest("GET", b.base+path, nil)
+	body, _ := b.do(req, code)
+	return body
+}
+
+func (b *browser) post(path string, code int, kv ...string) (string, string) {
+	b.t.Helper()
+	v := url.Values{}
+	for i := 0; i < len(kv); i += 2 {
+		v.Add(kv[i], kv[i+1])
+	}
+	req, _ := http.NewRequest("POST", b.base+path, strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", b.base)
+	return b.do(req, code)
+}
+
+func has(t *testing.T, body string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(body, w) {
+			t.Errorf("page lacks %q", w)
+		}
+	}
+}
+
+func TestJourney(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(New(st))
+	defer srv.Close()
+
+	kevin := newBrowser(t, srv.URL)
+	has(t, kevin.get("/", 200), "Welcome to Remy")
+	kevin.post("/setup", 200, "name", "Kevin", "email", "k@example.com", "password", "password1")
+	_, at := kevin.post("/boxes", 200, "name", "Grandma's Kitchen", "keeper", "Grandma Rose", "color", "red")
+	if at != "/?box=grandmas-kitchen" {
+		t.Fatalf("landed on %s", at)
+	}
+	body, _ := kevin.post("/recipes", 422, "box", "grandmas-kitchen", "title", " ", "notes", "keep me")
+	has(t, body, "Give the recipe a title", "keep me")
+	body, recipe := kevin.post("/recipes", 200, "box", "grandmas-kitchen", "title", "Pie <script>", "ingredients", "Crust:\r\n1 cup flour\r\n1 tsp salt",
+		"directions", "Mix.\nBake 30 minutes.", "source_url", "javascript:alert(1)", "categories", "Dessert")
+	has(t, body, "Pie &lt;script&gt;", "1 cup flour", "Grandma Rose")
+	if strings.Contains(body, `href="javascript:`) || strings.Contains(body, "<script>\n") {
+		t.Error("unsafe output")
+	}
+	has(t, kevin.get(recipe+"?scale=2", 200), "2 cups flour", "2 tsp salt")
+	has(t, kevin.get(recipe+"?scale=NaN", 200), "1 cup flour")
+	id := strings.TrimPrefix(recipe, "/recipes/")
+
+	// Pages that take no input all render.
+	for _, p := range []string{"/", "/?q=flour&category=Dessert&sort=rating", recipe + "/edit", "/recipes/new", "/import", "/boxes", "/boxes/grandmas-kitchen",
+		"/plan", "/groceries", "/account", "/static/app.css", "/static/app.js", "/static/manifest.webmanifest"} {
+		kevin.get(p, 200)
+	}
+
+	// Groceries, with a pantry staple.
+	kevin.post("/pantry", 200, "name", "Salt")
+	body = kevin.get("/groceries/add?scale=2&recipe="+id, 200)
+	has(t, body, `value="0" checked`, `value="1">`, "in your pantry")
+	body, _ = kevin.post("/groceries", 200, "text", "2 cups flour", "source", "Pie", "text", "2 tsp salt", "source", "Pie", "pick", "0")
+	has(t, body, "<b>flour</b> 2 cups", "Baking")
+	if strings.Contains(body, "<b>salt</b>") {
+		t.Error("added an unticked item")
+	}
+	body, _ = kevin.post("/groceries", 200, "text", "3 lemons")
+	has(t, body, "<b>lemons</b> 3")
+
+	// Plan.
+	body, _ = kevin.post("/plan", 200, "date", "2026-01-07", "slot", "Dinner", "recipe", id)
+	has(t, body, "Monday", "Jan 5", "Shop for this week", recipe)
+	has(t, kevin.get("/groceries/add?week=2026-01-05", 200), "1 cup flour")
+
+	// Mom joins as a viewer.
+	body, _ = kevin.post("/boxes/grandmas-kitchen/invite", 200, "role", "viewer")
+	link := regexp.MustCompile(`/invite/\w+`).FindString(body)
+	mom := newBrowser(t, srv.URL)
+	mom.get(recipe, 200) // redirected to sign in
+	has(t, mom.get(link, 200), "Kevin invited you", "/login?next=/invite/")
+	body, _ = mom.post(link, 200, "name", "Mom", "email", "mom@example.com", "password", "password1")
+	has(t, body, "You can now open Grandma", "Pie")
+	if strings.Contains(body, "Add recipe") {
+		t.Error("viewer is offered Add recipe")
+	}
+	if strings.Contains(mom.get(recipe, 200), recipe+"/edit") {
+		t.Error("viewer is offered Edit")
+	}
+	mom.get(recipe+"/edit", 403)
+	mom.post(recipe+"/delete", 403)
+	mom.post(recipe, 403, "title", "Hijacked", "box", "grandmas-kitchen")
+	has(t, mom.get("/groceries", 200), "Your list is empty")
+	body, _ = mom.post(recipe+"/copy", 200, "box", "mom-recipes")
+	has(t, body, "Copied from Grandma Rose", "/edit")
+
+	// Export, then import into Mom's box.
+	export := mom.get("/boxes/grandmas-kitchen/export", 200)
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	_ = mw.WriteField("box", "mom-recipes")
+	fw, _ := mw.CreateFormFile("file", "x.paprikarecipes")
+	_, _ = io.WriteString(fw, export)
+	mw.Close()
+	req, _ := http.NewRequest("POST", srv.URL+"/import/paprika", &form)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	body, _ = mom.do(req, 200)
+	has(t, body, "1 recipe imported")
+
+	// The server won't fetch from its own network.
+	body, _ = mom.post("/import/url", 200, "url", srv.URL, "box", "mom-recipes")
+	has(t, body, "Import failed")
+
+	// Requests from other sites, and strangers.
+	req, _ = http.NewRequest("POST", srv.URL+recipe+"/delete", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	kevin.do(req, 403)
+	stranger := newBrowser(t, srv.URL)
+	for _, p := range []string{"/", recipe, recipe + "/photo", "/boxes/grandmas-kitchen/export", "/plan"} {
+		has(t, stranger.get(p, 200), `action="/login"`)
+	}
+	stranger.get("/invite/nope", 404)
+	for range maxAttempts {
+		stranger.post("/login", 200, "email", "k@example.com", "password", "wrong")
+	}
+	body, _ = stranger.post("/login", 200, "email", "k@example.com", "password", "password1")
+	has(t, body, "Too many attempts")
+	kevin.post(recipe+"/delete", 200)
+	kevin.get(recipe, 404)
+}
+
+func TestLocalPath(t *testing.T) {
+	for in, want := range map[string]string{"/plan?week=1": "/plan?week=1", "//evil.com": "/", "https://evil.com": "/", `/\evil.com`: "/", "": "/", "/\t/evil.com": "/"} {
+		if got := localPath(in); got != want {
+			t.Errorf("localPath(%q) = %q", in, got)
+		}
+	}
+}

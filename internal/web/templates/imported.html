@@ -1,0 +1,4 @@
+{{define "content"}}<div class="narrow stack"><h1>{{.D.Count}} recipe{{if ne .D.Count 1}}s{{end}} imported</h1>
+{{if .D.Err}}<p class="flash bad" role="alert">The import stopped early: {{.D.Err}}</p>{{end}}
+{{if .D.Problems}}<p>These need a look:</p><ul>{{range .D.Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<p><a class="button primary" href="/?box={{.D.Box.ID}}">Open {{.D.Box.Name}}</a></p></div>{{end}}

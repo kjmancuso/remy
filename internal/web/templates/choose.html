@@ -1,0 +1,5 @@
+{{define "content"}}{{$d := .D}}<div class="narrow stack"><h1>Add to groceries</h1>
+{{if $d.Groups}}<form class="stack" method="post" action="/groceries"><p>Untick anything you already have.</p>
+{{range $d.Groups}}<fieldset class="choose"><legend>{{.Title}}</legend>{{range .Choices}}<label class="check"><input type="checkbox" name="pick" value="{{.Index}}"{{if not .Have}} checked{{end}}> <span>{{.Text}}{{if .Have}} <small>in your pantry</small>{{end}}</span></label><input type="hidden" name="text" value="{{.Text}}"><input type="hidden" name="source" value="{{.Source}}">{{end}}</fieldset>{{end}}
+<div class="actions sticky"><button class="primary">Add to list</button><a class="button" href="{{$d.Back}}">Cancel</a></div></form>
+{{else}}<p>There are no ingredients to add. <a href="{{$d.Back}}">Go back</a></p>{{end}}</div>{{end}}

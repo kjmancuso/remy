@@ -1,0 +1,340 @@
+// Package web serves Remy's pages.
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"remy/internal/importer"
+	"remy/internal/ingredient"
+	"remy/internal/store"
+)
+
+//go:embed templates static
+var files embed.FS
+
+const (
+	sessionCookie = "remy_session"
+	flashCookie   = "remy_flash"
+	maxForm       = 32 << 20
+	maxImport     = 2 << 30
+)
+
+type Server struct {
+	store    *store.Store
+	fetch    *importer.Fetcher
+	pages    map[string]*template.Template
+	assets   string // version of the static files
+	attempts limiter
+}
+
+type handler func(http.ResponseWriter, *http.Request, *store.User) error
+
+func New(st *store.Store) http.Handler {
+	s := &Server{store: st, fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}}
+
+	sum := sha256.New()
+	names, _ := fs.Glob(files, "static/*")
+	for _, n := range names {
+		b, _ := files.ReadFile(n)
+		sum.Write(b)
+	}
+	s.assets = hex.EncodeToString(sum.Sum(nil))[:10]
+
+	layout := template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html"))
+	pages, _ := fs.Glob(files, "templates/*.html")
+	for _, p := range pages {
+		if name := strings.TrimSuffix(path.Base(p), ".html"); name != "layout" {
+			s.pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(files, p))
+		}
+	}
+
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	mux := http.NewServeMux()
+	static := http.FileServerFS(files)
+	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") == s.assets {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		static.ServeHTTP(w, r)
+	})
+
+	public := func(pattern string, h handler) { mux.Handle(pattern, s.handle(h, false, maxForm)) }
+	member := func(pattern string, h handler) { mux.Handle(pattern, s.handle(h, true, maxForm)) }
+
+	public("GET /setup", s.setupPage)
+	public("POST /setup", s.setup)
+	public("GET /login", s.loginPage)
+	public("POST /login", s.login)
+	public("GET /invite/{token}", s.invitePage)
+	public("POST /invite/{token}", s.acceptInvite)
+	member("POST /logout", s.logout)
+	member("GET /account", s.accountPage)
+	member("POST /account/password", s.changePassword)
+
+	member("GET /{$}", s.library)
+	member("GET /recipes/new", s.newRecipe)
+	member("POST /recipes", s.saveRecipe)
+	member("GET /recipes/{id}", s.recipe)
+	member("GET /recipes/{id}/edit", s.editRecipe)
+	member("POST /recipes/{id}", s.saveRecipe)
+	member("POST /recipes/{id}/delete", s.deleteRecipe)
+	member("POST /recipes/{id}/copy", s.copyRecipe)
+	member("GET /recipes/{id}/photo", s.photo)
+
+	member("GET /import", s.importPage)
+	member("POST /import/url", s.importURL)
+	mux.Handle("POST /import/paprika", s.handle(s.importPaprika, true, maxImport))
+
+	member("GET /boxes", s.boxes)
+	member("POST /boxes", s.createBox)
+	member("GET /boxes/{id}", s.box)
+	member("POST /boxes/{id}", s.updateBox)
+	member("POST /boxes/{id}/delete", s.deleteBox)
+	member("POST /boxes/{id}/members", s.setMember)
+	member("POST /boxes/{id}/invite", s.createInvite)
+	member("GET /boxes/{id}/export", s.exportBox)
+
+	member("GET /plan", s.plan)
+	member("POST /plan", s.addMeal)
+	member("POST /plan/{id}/delete", s.deleteMeal)
+
+	member("GET /groceries", s.groceries)
+	member("GET /groceries/add", s.chooseGroceries)
+	member("POST /groceries", s.addGroceries)
+	member("POST /groceries/clear", s.clearGroceries)
+	member("POST /groceries/{id}/check", s.checkGrocery)
+	member("POST /pantry", s.addPantry)
+	member("POST /pantry/delete", s.deletePantry)
+	return mux
+}
+
+// handle wraps a handler with the checks and error pages all of them share.
+func (s *Server) handle(h handler, signedIn bool, limit int64) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hd := w.Header()
+		hd.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("Referrer-Policy", "same-origin")
+		hd.Set("Cache-Control", "private, no-cache")
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			http.Error(w, "This request came from another site.", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
+
+		var u *store.User
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			u, err = s.store.SessionUser(c.Value)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.fail(w, r, nil, err)
+				return
+			}
+		}
+		if u == nil && signedIn {
+			target := "/login"
+			if has, err := s.store.HasUsers(); err != nil {
+				s.fail(w, r, nil, err)
+				return
+			} else if !has {
+				target = "/setup"
+			} else if r.Method == http.MethodGet && r.URL.Path != "/" {
+				target += "?next=" + url.QueryEscape(r.URL.RequestURI())
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
+			return
+		}
+		if err := h(w, r, u); err != nil {
+			s.fail(w, r, u, err)
+		}
+	})
+}
+
+// sameOrigin rejects form posts made by other sites.
+func sameOrigin(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return true
+	case "": // plain http, or an old browser
+		o := r.Header.Get("Origin")
+		if o == "" {
+			return true // not a browser
+		}
+		u, err := url.Parse(o)
+		return err == nil && u.Host == r.Host
+	}
+	return false
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err error) {
+	var invalid store.Invalid
+	var tooBig *http.MaxBytesError
+	code, msg := http.StatusInternalServerError, "Something went wrong. The details are in the server's log."
+	switch {
+	case errors.As(err, &invalid):
+		if r.Method == http.MethodPost {
+			s.flash(w, "!"+string(invalid))
+			http.Redirect(w, r, backTo(r), http.StatusSeeOther)
+			return
+		}
+		code, msg = http.StatusBadRequest, string(invalid)
+	case errors.Is(err, store.ErrNotFound):
+		code, msg = http.StatusNotFound, "That isn't here. It may have been deleted, or it may not be shared with you."
+	case errors.Is(err, store.ErrForbidden):
+		code, msg = http.StatusForbidden, "You can look at this box, but you can't make that change."
+	case errors.As(err, &tooBig):
+		code, msg = http.StatusRequestEntityTooLarge, "That file is too large."
+	default:
+		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+	}
+	if rerr := s.render(w, r, u, code, "error", http.StatusText(code), msg); rerr != nil {
+		http.Error(w, msg, code)
+	}
+}
+
+// backTo is the page a form was posted from.
+func backTo(r *http.Request) string {
+	if u, err := url.Parse(r.Referer()); err == nil && u.Host == r.Host {
+		return localPath(u.RequestURI())
+	}
+	return "/"
+}
+
+// localPath guards redirects against leaving the site.
+func localPath(p string) string {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t") {
+		return "/"
+	}
+	return p
+}
+
+// flash shows a message on the next page. A leading "!" marks an error.
+func (s *Server) flash(w http.ResponseWriter, msg string) {
+	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: url.QueryEscape(msg), Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+}
+
+func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to, msg string) error {
+	if msg != "" {
+		s.flash(w, msg)
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+	return nil
+}
+
+type page struct {
+	Title    string
+	Section  string
+	User     *store.User
+	Flash    string
+	FlashErr string
+	Assets   string
+	D        any
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, u *store.User, code int, name, title string, data any) error {
+	p := page{Title: title, User: u, Assets: s.assets, D: data}
+	p.Section, _, _ = strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if c, err := r.Cookie(flashCookie); err == nil {
+		msg, _ := url.QueryUnescape(c.Value)
+		if e, ok := strings.CutPrefix(msg, "!"); ok {
+			p.FlashErr = e
+		} else {
+			p.Flash = msg
+		}
+		http.SetCookie(w, &http.Cookie{Name: flashCookie, Path: "/", MaxAge: -1})
+	}
+	var buf bytes.Buffer
+	if err := s.pages[name].ExecuteTemplate(&buf, "layout.html", p); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = buf.WriteTo(w)
+	return nil
+}
+
+func (s *Server) show(w http.ResponseWriter, r *http.Request, u *store.User, name, title string, data any) error {
+	return s.render(w, r, u, http.StatusOK, name, title, data)
+}
+
+// line is an ingredient or step prepared for display.
+type line struct {
+	Text    string
+	Heading bool
+}
+
+var funcs = template.FuncMap{
+	"join": strings.Join,
+	"lines": func(in []string, scale float64) []line {
+		out := make([]line, 0, len(in))
+		for _, l := range in {
+			if h, ok := strings.CutSuffix(strings.TrimSpace(l), ":"); ok {
+				out = append(out, line{h, true})
+			} else {
+				out = append(out, line{ingredient.Scale(l, scale), false})
+			}
+		}
+		return out
+	},
+	"stars": func(n int) string { return strings.Repeat("★", n) + strings.Repeat("☆", 5-n) },
+	"day":   func(d time.Time, layout string) string { return d.Format(layout) },
+	"list":  func(v ...string) []string { return v },
+	"num":   ingredient.Format,
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i].(string)] = kv[i+1]
+		}
+		return m
+	},
+}
+
+// limiter slows down password guessing, per email address.
+type limiter struct {
+	mu   sync.Mutex
+	seen map[string][]time.Time
+}
+
+const (
+	maxAttempts   = 10
+	attemptWindow = 15 * time.Minute
+)
+
+// allow records an attempt and reports whether it may go ahead.
+func (l *limiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	for k, times := range l.seen {
+		for len(times) > 0 && now.Sub(times[0]) > attemptWindow {
+			times = times[1:]
+		}
+		if l.seen[k] = times; len(times) == 0 {
+			delete(l.seen, k)
+		}
+	}
+	if len(l.seen[key]) >= maxAttempts {
+		return false
+	}
+	l.seen[key] = append(l.seen[key], now)
+	return true
+}
+
+func (l *limiter) reset(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.seen, key)
+}

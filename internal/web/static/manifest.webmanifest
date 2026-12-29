@@ -1,0 +1,2 @@
+{"name": "Remy", "short_name": "Remy", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#e8eeea", "theme_color": "#1f4d3a",
+ "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
