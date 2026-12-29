@@ -222,7 +222,9 @@ addresses, because boxes recognize people by email.
   rating and categories, and its notes unless you include them. It works until you
   choose **Stop sharing**, or give away or delete the recipe. Only people who can
   change a recipe can create or stop its link, though the admin can see every link,
-  and stop any of them, under **Admin → Sharing links**.
+  and stop any of them, under **Admin → Sharing links**. Pasted into Slack, Discord
+  or another chat app that can reach your server, a link shows the recipe's title,
+  photo and description, and the app may keep its copy after you stop sharing.
 - **From a link.** Shared pages carry [schema.org](https://schema.org/Recipe)
   data, so recipe apps that import from a web address can read them. So can another
   Remy, under **From a web page** on its Import page, which also keeps the headings

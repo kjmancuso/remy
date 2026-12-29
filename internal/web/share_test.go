@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/jpeg"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -176,5 +177,77 @@ func TestPlainJPEG(t *testing.T) {
 	}
 	if same, err := withoutMetadata(p); err != nil || same != p {
 		t.Error("Remy's own pictures are encoded again on every request")
+	}
+}
+
+// Chat apps read these to show a card under a link.
+func TestLinkPreview(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newServer(st)
+	srv := httptest.NewServer(app.handler())
+	defer srv.Close()
+	kevin, guest := newBrowser(t, srv.URL), newBrowser(t, srv.URL)
+	kevin.post("/setup", 200, "code", app.setupCode, "name", "Kevin", "email", "k@example.com", "password", "password1")
+	kevin.post("/boxes", 200, "name", "Kitchen", "color", "red")
+	publish := func(kv ...string) string {
+		t.Helper()
+		_, recipe := kevin.post("/recipes", 200, append([]string{"box", "kitchen", "directions", "Bake."}, kv...)...)
+		body, _ := kevin.post(recipe+"/link", 200)
+		return regexp.MustCompile(`/p/\w{26}`).FindString(body)
+	}
+	pie := publish("title", `Mom's "best" pie`, "description", "Flaky\nand <b>good</b>", "ingredients", strings.Repeat("1 cup flour\n", 500))
+	var pic bytes.Buffer
+	_ = jpeg.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 20, 10)), nil)
+	photos, _ := filepath.Glob(filepath.Join(dir, "boxes/kitchen/*best*.json"))
+	if len(photos) != 1 {
+		t.Fatalf("found %q", photos)
+	}
+	if err := os.WriteFile(strings.TrimSuffix(photos[0], ".json")+".jpg", pic.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	soup := publish("title", "Soup", "ingredients", "Broth:\n1 onion\n2 carrots") // also makes the store notice the photo
+
+	// The addresses are full ones, with the scheme that a proxy reports.
+	req, _ := http.NewRequest("GET", srv.URL+pie, nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	page, _ := guest.do(req, 200)
+	base := "https://" + strings.TrimPrefix(srv.URL, "http://") + pie
+	has(t, page, `property="og:title" content="Mom&#39;s &#34;best&#34; pie"`, `property="og:url" content="`+base+`"`,
+		`property="og:description" content="Flaky and &lt;b&gt;good&lt;/b&gt;"`, `property="og:image" content="`+base+`/photo?v=`, "summary_large_image")
+
+	page = guest.get(soup, 200)
+	has(t, page, `property="og:description" content="1 onion, 2 carrots"`, `content="summary"`)
+	if strings.Contains(page, "og:image") {
+		t.Error("a recipe without a photo has a picture in its preview")
+	}
+
+	// HEAD answers as GET does, without the body.
+	for path, kind := range map[string]string{pie: "text/html; charset=utf-8", pie + "/photo": "image/jpeg"} {
+		body := guest.get(path, 200)
+		res, err := http.Head(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != kind || res.ContentLength != int64(len(body)) {
+			t.Errorf("HEAD %s: %s, %q, %d bytes, want %d", path, res.Status, res.Header.Get("Content-Type"), res.ContentLength, len(body))
+		}
+	}
+	req, _ = http.NewRequest("HEAD", srv.URL+"/p/x", nil)
+	guest.do(req, 404)
+}
+
+func TestPreviewText(t *testing.T) {
+	got := []rune(previewText(store.Recipe{Description: strings.Repeat("é", 500)}))
+	if len(got) != maxPreview || got[maxPreview-1] != '…' {
+		t.Errorf("got %d characters: %s", len(got), string(got))
+	}
+	if got := previewText(store.Recipe{}); got != "" {
+		t.Errorf("got %q for an empty recipe", got)
 	}
 }

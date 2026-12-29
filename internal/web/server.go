@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -368,6 +369,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, u *store.User, c
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len())) // for HEAD
 	w.WriteHeader(code)
 	_, _ = buf.WriteTo(w)
 	return nil

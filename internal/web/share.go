@@ -41,13 +41,38 @@ func publicURL(r *http.Request, token string) string {
 	return scheme + r.Host + "/p/" + token
 }
 
+// publicImage is the full address of a public recipe's photo, or "".
+func publicImage(r *http.Request, rec store.Recipe) string {
+	if !rec.HasPhoto {
+		return ""
+	}
+	return publicURL(r, r.PathValue("token")) + "/photo?v=" + strconv.FormatInt(rec.Updated.Unix(), 10)
+}
+
 // schemaOf describes a public recipe for other apps.
 func schemaOf(r *http.Request, rec store.Recipe) map[string]any {
-	img := ""
-	if rec.HasPhoto {
-		img = publicURL(r, r.PathValue("token")) + "/photo?v=" + strconv.FormatInt(rec.Updated.Unix(), 10)
+	return importer.Schema(rec, publicImage(r, rec))
+}
+
+const maxPreview = 200 // characters
+
+// previewText sums up a recipe for the card that chat apps show under a link:
+// its description or, without one, its ingredients.
+func previewText(rec store.Recipe) string {
+	text := strings.Join(strings.Fields(rec.Description), " ")
+	if text == "" {
+		var items []string
+		for _, l := range rec.Ingredients {
+			if l = strings.TrimSpace(l); l != "" && !strings.HasSuffix(l, ":") { // not a heading
+				items = append(items, l)
+			}
+		}
+		text = strings.Join(items, ", ")
 	}
-	return importer.Schema(rec, img)
+	if c := []rune(text); len(c) > maxPreview {
+		text = strings.TrimRight(string(c[:maxPreview-1]), " ,") + "…"
+	}
+	return text
 }
 
 func (s *Server) shareFile(w http.ResponseWriter, r *http.Request, u *store.User) error {
@@ -126,6 +151,7 @@ func (s *Server) publicPage(w http.ResponseWriter, r *http.Request, _ *store.Use
 	}
 	return s.show(w, r, nil, "public", rec.Title, map[string]any{"R": rec, "Path": "/p/" + r.PathValue("token"),
 		"Schema": schemaOf(r, rec), "ShareType": importer.ShareType,
+		"URL": publicURL(r, r.PathValue("token")), "Image": publicImage(r, rec), "Preview": previewText(rec),
 		"Scale": parseScale(r.URL.Query().Get("scale")), "Scales": scales})
 }
 
@@ -139,6 +165,7 @@ func (s *Server) publicPhoto(w http.ResponseWriter, r *http.Request, _ *store.Us
 		return err
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Content-Length", strconv.Itoa(len(p.Full))) // for HEAD
 	_, err = w.Write(p.Full)
 	return err
 }

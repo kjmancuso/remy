@@ -1,4 +1,14 @@
 {{define "head"}}<meta name="generator" content="Remy">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Remy">
+<meta property="og:title" content="{{.D.R.Title}}">
+<meta property="og:url" content="{{.D.URL}}">
+{{with .D.Preview}}<meta property="og:description" content="{{.}}">
+<meta name="description" content="{{.}}">
+{{end}}{{with .D.Image}}<meta property="og:image" content="{{.}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="{{$.D.R.Title}}">
+{{end}}<meta name="twitter:card" content="{{if .D.Image}}summary_large_image{{else}}summary{{end}}">
 <link rel="alternate" type="{{.D.ShareType}}" href="{{.D.Path}}/download/remy">
 <script type="application/ld+json">{{.D.Schema}}</script>
 {{end}}
