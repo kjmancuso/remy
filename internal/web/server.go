@@ -158,6 +158,7 @@ func (s *Server) handler() http.Handler {
 
 	member("GET /boxes", s.boxes)
 	member("POST /boxes", s.createBox)
+	member("POST /box-order", s.orderBoxes) // not under /boxes/, where it could be a box's ID
 	member("GET /boxes/{id}", s.box)
 	member("POST /boxes/{id}", s.updateBox)
 	member("POST /boxes/{id}/delete", s.deleteBox)

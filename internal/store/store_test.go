@@ -512,3 +512,35 @@ func TestGiveRecipe(t *testing.T) {
 		t.Errorf("copy given by %q", c.GivenBy)
 	}
 }
+
+func TestOrderBoxes(t *testing.T) {
+	f := setup(t)
+	order := func(u *User) string {
+		t.Helper()
+		boxes, err := f.Boxes(u)
+		check(t, err)
+		var ids []string
+		for _, b := range boxes {
+			ids = append(ids, b.ID)
+		}
+		return strings.Join(ids, " ")
+	}
+	evesBefore := order(f.eve)
+
+	// Unknown and repeated boxes are ignored, and unplaced ones come last,
+	// starting with those she can change.
+	check(t, f.OrderBoxes(f.mom, []string{"eves-recipes", "nope", f.box, "eves-recipes"}))
+	if got := order(f.mom); got != "eves-recipes grandmas-kitchen moms-recipes kevins-recipes" {
+		t.Errorf("mom's order: %s", got)
+	}
+	if got := order(f.eve); got != evesBefore {
+		t.Errorf("eve's order changed to %s", got)
+	}
+
+	// The order outlives a deleted box and other changes to the same file.
+	check(t, f.DeleteBox(f.kevin, f.box, "Grandma's Kitchen"))
+	check(t, f.AddPantry(f.mom, "Salt"))
+	if got := order(f.mom); got != "eves-recipes moms-recipes kevins-recipes" {
+		t.Errorf("after deleting a box: %s", got)
+	}
+}

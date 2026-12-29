@@ -135,6 +135,54 @@ if (drop) {
   }
 }
 
+// Drag a box's tab along the row to change the order, which is saved for this
+// person only. Letting go anywhere else puts the tab back.
+const row = document.querySelector(".tabs");
+if (row) {
+  const boxTabs = () => [...row.querySelectorAll(".tab[data-drop], .tab[data-give]")];
+  const add = row.querySelector(".tab.add");
+  let tab = null, before = [], dropped = false;
+  const arrange = order => { for (const t of order) row.insertBefore(t, add); };
+  for (const t of boxTabs()) {
+    t.addEventListener("dragstart", e => {
+      tab = t; before = boxTabs(); dropped = false;
+      e.dataTransfer.effectAllowed = "move";
+      setTimeout(() => { if (tab === t) t.classList.add("lifted"); }); // as for cards
+    });
+    t.addEventListener("dragend", () => {
+      t.classList.remove("lifted");
+      tab = null;
+      if (!dropped) arrange(before);
+    });
+  }
+  row.addEventListener("dragover", e => {
+    if (!tab) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    // It goes before the first other tab whose middle is right of the pointer.
+    const next = boxTabs().find(t => {
+      const r = t.getBoundingClientRect();
+      return t !== tab && e.clientX < r.left + r.width / 2;
+    }) ?? add;
+    if (tab.nextElementSibling !== next) row.insertBefore(tab, next);
+  });
+  row.addEventListener("drop", async e => {
+    if (!tab) return;
+    e.preventDefault();
+    dropped = true;
+    const old = before, now = boxTabs();
+    if (now.every((t, i) => t === old[i])) return;
+    const body = new URLSearchParams(now.map(t => ["box", t.dataset.drop ?? t.dataset.give]));
+    try {
+      const res = await fetch("/box-order", { method: "POST", body });
+      if (res.status !== 204) throw new Error(res.status);
+    } catch {
+      arrange(old);
+      alert("The new order wasn't saved. Check your connection and try again.");
+    }
+  });
+}
+
 // Check off groceries without reloading the page.
 for (const f of document.querySelectorAll("form[data-check]"))
   f.addEventListener("submit", async e => {

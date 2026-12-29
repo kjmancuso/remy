@@ -130,6 +130,7 @@ spec:
   choose, Remy follows the device. Each browser remembers its own choice.
 - **Cards** and **List** above the recipes switch between the two views. Each
   browser remembers its own choice.
+- Drag the box tabs to put them in the order you like. Everyone has their own order.
 - To move a recipe, drag its card onto a box's tab, or use **Move** on its page.
   You need to be able to change both boxes. Dragging a recipe you can only read
   copies it instead.
@@ -141,14 +142,14 @@ spec:
 - Copying a recipe into your own box leaves the original alone and records where
   it came from.
 
-Meal plans, grocery lists and pantry staples belong to each person.
+Meal plans, grocery lists, pantry staples and the order of the tabs belong to each person.
 
 ## The files
 
     data/
       accounts.json                 logins and sessions (keep private)
       backup.json                   backup settings and key (keep private)
-      kitchen/<user>.json           one person's plan, groceries and pantry
+      kitchen/<user>.json           one person's plan, groceries, pantry and tab order
       boxes/grandmas-kitchen/
         _box.json                   name, keeper, members
         apple-pie.json              one recipe

@@ -42,7 +42,8 @@ type GroceryLine struct{ Text, Source string }
 type kitchen struct {
 	Meals     []Meal    `json:"meals"`
 	Groceries []Grocery `json:"groceries"`
-	Pantry    []string  `json:"pantry"` // always on hand
+	Pantry    []string  `json:"pantry"`          // always on hand
+	Boxes     []string  `json:"boxes,omitempty"` // IDs, in the order this person put them
 }
 
 func (s *Store) kitchenPath(u *User) string { return filepath.Join(s.dir, "kitchen", u.ID+".json") }

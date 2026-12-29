@@ -130,13 +130,25 @@ func (s *Store) CreateBox(u *User, b Box) (id string, err error) {
 	return id, err
 }
 
-// Boxes lists every box: first those the user can change, then the rest, each
-// oldest first.
+// Boxes lists every box in the order the user put them. Boxes they haven't
+// placed come last: first those they can change, then the rest, each oldest
+// first.
 func (s *Store) Boxes(u *User) (out []Box, err error) {
+	place := map[string]int{}
 	err = s.read(func() error {
+		k, err := s.loadKitchen(u)
+		if err != nil {
+			return err
+		}
+		for i, id := range k.Boxes {
+			place[id] = i
+		}
 		for id := range s.boxes {
 			if b, err := s.box(u, id); err == nil {
 				out = append(out, b.view(b.meta.roleOf(u)))
+				if _, ok := place[id]; !ok {
+					place[id] = len(k.Boxes)
+				}
 			}
 		}
 		return nil
@@ -149,9 +161,22 @@ func (s *Store) Boxes(u *User) (out []Box, err error) {
 				mine = -1
 			}
 		}
-		return cmp.Or(mine, a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(place[a.ID], place[b.ID]), mine, a.Created.Compare(b.Created), cmp.Compare(a.ID, b.ID))
 	})
 	return out, err
+}
+
+// OrderBoxes sets the order in which this user, and nobody else, sees the boxes.
+func (s *Store) OrderBoxes(u *User, ids []string) error {
+	return s.editKitchen(u, func(k *kitchen) error {
+		k.Boxes = nil
+		for _, id := range ids {
+			if s.boxes[id] != nil && !slices.Contains(k.Boxes, id) {
+				k.Boxes = append(k.Boxes, id)
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) Box(u *User, id string) (out Box, err error) {

@@ -27,6 +27,18 @@ func (s *Server) createBox(w http.ResponseWriter, r *http.Request, u *store.User
 	return s.redirect(w, r, "/?box="+id, "")
 }
 
+// orderBoxes saves the order of the tabs after one was dragged.
+func (s *Server) orderBoxes(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if err := r.ParseForm(); err != nil {
+		return err
+	}
+	if err := s.store.OrderBoxes(u, r.PostForm["box"]); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 func (s *Server) box(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	b, err := s.store.Box(u, r.PathValue("id"))
 	if err != nil {

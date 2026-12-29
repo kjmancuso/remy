@@ -194,6 +194,23 @@ func TestJourney(t *testing.T) {
 		t.Error("the message outstayed its page")
 	}
 
+	// Mom puts Grandma's box first. Kevin's tabs stay as they were.
+	tabs := func(b *browser) string {
+		var ids []string
+		for _, m := range regexp.MustCompile(`class="tab [^>]*href="/\?box=([^"]+)"`).FindAllStringSubmatch(b.get("/", 200), -1) {
+			ids = append(ids, m[1])
+		}
+		return strings.Join(ids, " ")
+	}
+	kevins := tabs(kevin)
+	mom.post("/box-order", 204, "box", "grandmas-kitchen", "box", "moms-recipes", "box", "kevins-recipes")
+	if got := tabs(mom); got != "grandmas-kitchen moms-recipes kevins-recipes" {
+		t.Errorf("Mom's tabs: %s", got)
+	}
+	if got := tabs(kevin); got != kevins {
+		t.Errorf("Mom reordered Kevin's tabs: %s, were %s", got, kevins)
+	}
+
 	// The list view keeps the search, and is remembered until Cards is chosen.
 	has(t, kevin.get("/?q=pie", 200), `class="cards"`, `href="/?q=pie&amp;view=list"`)
 	req, _ := http.NewRequest("GET", srv.URL+"/?q=pie&view=list", nil)
