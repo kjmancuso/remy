@@ -22,7 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -94,7 +94,7 @@ func Open(dir string) (*Store, error) {
 	}
 	s := &Store{dir: dir, boxes: map[string]*boxDir{}}
 	if err := s.migrateAccounts(); err != nil {
-		log.Printf("accounts: %v", err) // the health check reports this too
+		slog.Error("accounts can't be read", "err", err) // the health check reports this too
 	}
 	return s, s.scan(true)
 }
@@ -113,6 +113,25 @@ func (s *Store) Check() error {
 		return err
 	}
 	return errors.Join(f.Close(), os.Remove(f.Name()))
+}
+
+// Counts says how much there is, for the startup log.
+func (s *Store) Counts() (accounts, boxes, recipes int, err error) {
+	err = s.read(func() error {
+		a, err := s.loadAccounts()
+		if err != nil {
+			return err
+		}
+		accounts = len(a.Users)
+		for _, b := range s.boxes {
+			if b.ok {
+				boxes++
+				recipes += b.view("").Recipes
+			}
+		}
+		return nil
+	})
+	return accounts, boxes, recipes, err
 }
 
 func (s *Store) boxPath(slug string) string { return filepath.Join(s.dir, "boxes", slug) }
@@ -177,7 +196,7 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 				b.stamp, b.meta = st, Box{}
 				err := readJSON(path, &b.meta)
 				if b.ok = err == nil; err != nil {
-					log.Printf("skipping box: %v", err)
+					slog.Warn("skipping a box that can't be read", "err", err)
 				}
 			}
 			continue
@@ -187,7 +206,7 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 			r = &recipeFile{slug: slug, stamp: st}
 			err := readJSON(path, &r.recipe)
 			if r.ok = err == nil; err != nil {
-				log.Printf("skipping recipe: %v", err)
+				slog.Warn("skipping a recipe that can't be read", "err", err)
 			}
 		}
 		b.recipes[slug] = r
@@ -198,7 +217,7 @@ func (s *Store) scanBox(b *boxDir, ids map[string]bool) error {
 				r.recipe.Title = slug
 			}
 			if err := writeJSON(path, r.recipe); err != nil {
-				log.Printf("saving new ID: %v", err)
+				slog.Warn("can't save a recipe's new ID", "err", err)
 			} else if info, err := os.Stat(path); err == nil {
 				r.stamp = stamp{info.ModTime(), info.Size()}
 			}

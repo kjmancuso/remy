@@ -2,7 +2,6 @@ package web
 
 import (
 	"io"
-	"log"
 	"net/http"
 )
 
@@ -19,9 +18,14 @@ func livez(w http.ResponseWriter, _ *http.Request) {
 // folder.
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if err := s.store.Check(); err != nil {
-		log.Printf("health check: %v", err)
+		if !s.sick.Swap(true) { // once, not at every probe
+			s.log.Error("health check failing", "err", err)
+		}
 		probe(w, http.StatusServiceUnavailable, "unavailable\n")
 		return
+	}
+	if s.sick.Swap(false) {
+		s.log.Info("health check passing again")
 	}
 	probe(w, http.StatusOK, "ok\n")
 }

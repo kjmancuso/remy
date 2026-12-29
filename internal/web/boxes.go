@@ -23,6 +23,7 @@ func (s *Server) createBox(w http.ResponseWriter, r *http.Request, u *store.User
 	if err != nil {
 		return err
 	}
+	s.event(u, "created a box", "box", id)
 	return s.redirect(w, r, "/?box="+id, "")
 }
 
@@ -50,6 +51,7 @@ func (s *Server) updateBox(w http.ResponseWriter, r *http.Request, u *store.User
 	if err := s.store.UpdateBox(u, id, boxFromForm(r)); err != nil {
 		return err
 	}
+	s.event(u, "changed a box", "box", id)
 	return s.redirect(w, r, "/boxes/"+id, "Saved.")
 }
 
@@ -57,6 +59,7 @@ func (s *Server) deleteBox(w http.ResponseWriter, r *http.Request, u *store.User
 	if err := s.store.DeleteBox(u, r.PathValue("id"), r.FormValue("confirm")); err != nil {
 		return err
 	}
+	s.event(u, "deleted a box", "box", r.PathValue("id"))
 	return s.redirect(w, r, "/boxes", "The box was moved to the trash folder.")
 }
 
@@ -70,6 +73,11 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request, u *store.User
 	if err := s.store.SetMember(u, id, email, role); err != nil {
 		return err
 	}
+	if role == "" {
+		s.event(u, "removed a box member", "box", id, "email", email)
+	} else {
+		s.event(u, "changed a box member", "box", id, "email", email, "role", role)
+	}
 	if role == "" && email == u.Email {
 		return s.redirect(w, r, "/boxes", "You left the box.")
 	}
@@ -81,5 +89,6 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, u *store.User
 	if err := s.store.AddMember(u, id, r.FormValue("email"), r.FormValue("role")); err != nil {
 		return err
 	}
+	s.event(u, "added a box member", "box", id, "email", r.FormValue("email"), "role", r.FormValue("role"))
 	return s.redirect(w, r, "/boxes/"+id, "Added.")
 }

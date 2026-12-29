@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -103,6 +104,7 @@ func (s *Store) migrateAccounts() error {
 	}
 	a.AdminID = a.Users[0].ID
 	clear(a.Sessions)
+	slog.Info("updating accounts.json from an older version: everyone has to sign in again", "admin", a.Users[0].Email)
 	return s.saveAccounts(a)
 }
 

@@ -35,6 +35,7 @@ pass the passwords on yourself.
 |---------|-------------|------------------|------------------------------|
 | `-addr` | `REMY_ADDR` | `localhost:8080` | address to listen on         |
 | `-data` | `REMY_DATA` | `data`           | folder that holds everything |
+| `-log-level` | `REMY_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 To use Remy from a phone on your home network, run `./remy -addr :8080` and open
 `http://<your computer's address>:8080`. That is plain HTTP, so someone else on
@@ -61,6 +62,13 @@ otherwise listens only inside the container, and `TZ` decides when the meal plan
 moves to the next day. To set a forgotten password:
 
     docker exec -i remy /ko-app/remy passwd mom@example.com
+
+### Logs
+
+Remy logs to standard error: one line per request, plus a line for each sign-in,
+account, box, recipe, import and backup event. Lines include email and network
+addresses, but never passwords, tokens, keys or searches. Health checks, static
+files and photos only appear at the `debug` level.
 
 ### Health checks
 

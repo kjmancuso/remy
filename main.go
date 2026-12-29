@@ -7,10 +7,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -21,9 +22,9 @@ import (
 )
 
 func main() {
-	log.SetFlags(log.LstdFlags)
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("Remy stopped", "err", err)
+		os.Exit(1)
 	}
 }
 
@@ -37,11 +38,19 @@ func env(name, fallback string) string {
 func run() error {
 	addr := flag.String("addr", env("REMY_ADDR", "localhost:8080"), "address to listen on")
 	data := flag.String("data", env("REMY_DATA", "data"), "folder that holds the recipes")
+	level := flag.String("log-level", env("REMY_LOG_LEVEL", "info"), "debug, info, warn or error")
 	flag.Usage = func() {
 		fmt.Fprintf(flag.CommandLine.Output(), "Usage:\n  remy [flags]                 run the server\n  remy [flags] passwd <email>  set a new password\n\nFlags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(*level)); err != nil {
+		return fmt.Errorf("log level %q: use debug, info, warn or error", *level)
+	}
+	handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl})
+	slog.SetDefault(slog.New(handler))
 
 	st, err := store.Open(*data)
 	if err != nil {
@@ -57,22 +66,31 @@ func run() error {
 	}
 
 	app := web.New(st)
-	srv := &http.Server{Addr: *addr, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv := &http.Server{Addr: *addr, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+		ErrorLog: slog.NewLogLogger(handler, slog.LevelWarn)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go app.RunBackups(ctx)
 	done := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
+		slog.Info("stopping, once requests in progress are done")
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		done <- srv.Shutdown(sctx)
 	}()
-	log.Printf("Remy is at http://%s, keeping recipes in %s (version: %s)", *addr, *data, version.Current)
+	accounts, boxes, recipes, err := st.Counts()
+	if err != nil {
+		slog.Error("the data folder can't be read", "err", err)
+	}
+	slog.Info("Remy is starting", "url", "http://"+*addr, "data", *data, "version", version.Current, "go", runtime.Version(),
+		"accounts", accounts, "boxes", boxes, "recipes", recipes, "log_level", lvl)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return <-done
+	err = <-done
+	slog.Info("Remy stopped")
+	return err
 }
 
 func passwd(st *store.Store, email string) error {

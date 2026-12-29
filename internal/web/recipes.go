@@ -171,6 +171,7 @@ func (s *Server) saveRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 			pic, err = photo.Process(b)
 		}
 		if err != nil {
+			s.log.Warn("photo download failed", "url", f.PhotoURL, "err", err)
 			warning = "!Saved, but the photo couldn't be downloaded."
 		}
 	}
@@ -189,6 +190,11 @@ func (s *Server) saveRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	verb := "changed a recipe"
+	if f.R.ID == "" {
+		verb = "added a recipe"
+	}
+	s.event(u, verb, "recipe", id, "title", f.R.Title, "box", f.BoxID)
 	return s.redirect(w, r, "/recipes/"+id, warning)
 }
 
@@ -200,6 +206,7 @@ func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.store.DeleteRecipe(u, rec.ID); err != nil {
 		return err
 	}
+	s.event(u, "deleted a recipe", "recipe", rec.ID, "title", rec.Title, "box", rec.Box.ID)
 	msg := rec.Title + " was moved to the trash folder."
 	if r.FormValue("stay") != "" { // undoing a copy
 		return s.redirect(w, r, backTo(r), msg)
@@ -216,6 +223,7 @@ func (s *Server) copyRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	s.event(u, "copied a recipe", "from", r.PathValue("id"), "recipe", id, "title", rec.Title, "box", rec.Box.ID)
 	if r.FormValue("stay") != "" { // dragged onto a box
 		s.flashUndo(w, rec.Title+" was copied to "+rec.Box.Label()+".", "/recipes/"+id+"/delete", "")
 		return s.redirect(w, r, backTo(r), "")
@@ -233,6 +241,7 @@ func (s *Server) moveRecipe(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	s.event(u, "moved a recipe", "recipe", id, "title", rec.Title, "from", from, "box", rec.Box.ID)
 	s.flashUndo(w, rec.Title+" was moved to "+rec.Box.Label()+".", "/recipes/"+id+"/move", from)
 	return s.redirect(w, r, backTo(r), "")
 }
@@ -267,6 +276,7 @@ func (s *Server) importURL(w http.ResponseWriter, r *http.Request, u *store.User
 	}
 	rec, img, err := s.fetch.Page(r.Context(), addr)
 	f := form{R: rec, BoxID: r.FormValue("box"), PhotoURL: img}
+	s.event(u, "fetched a web page to import", "url", addr, "found", err == nil, "title", rec.Title)
 	switch {
 	case errors.Is(err, importer.ErrNoRecipe):
 		f.Notice = "That page doesn't publish its recipe in a form Remy can read. The title and link are filled in; paste the rest."
@@ -295,10 +305,18 @@ func (s *Server) importPaprika(w http.ResponseWriter, r *http.Request, u *store.
 		return store.Invalid("Choose a .paprikarecipes file.")
 	}
 	defer file.Close()
+	start := time.Now()
 	n, problems, err := importer.Paprika(file, head.Size, func(rec store.Recipe, p *store.Photo) error {
 		_, err := s.store.CreateRecipe(u, box.ID, rec, p)
 		return err
 	})
+	s.event(u, "imported a Paprika file", "box", box.ID, "bytes", head.Size, "recipes", n, "problems", len(problems), "ms", time.Since(start).Milliseconds())
+	for _, p := range problems[:min(len(problems), 20)] {
+		s.log.Warn("import problem", "box", box.ID, "problem", p)
+	}
+	if err != nil {
+		s.log.Error("import stopped early", "box", box.ID, "err", err)
+	}
 	if err != nil && n == 0 && len(problems) == 0 {
 		return store.Invalid("Import failed: " + err.Error() + ".")
 	}
@@ -334,7 +352,9 @@ func (s *Server) exportBox(w http.ResponseWriter, r *http.Request, u *store.User
 	if err != nil {
 		// Part of the file is already sent; cut the connection so that the
 		// download fails instead of looking complete.
+		s.log.Error("export failed", "user", u.Email, "box", box.ID, "err", err)
 		panic(http.ErrAbortHandler)
 	}
+	s.event(u, "exported a box", "box", box.ID, "recipes", len(recipes))
 	return nil
 }

@@ -10,13 +10,14 @@ import (
 	"errors"
 	"html/template"
 	"io/fs"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"remy/internal/backup"
@@ -42,6 +43,8 @@ type Server struct {
 	assets   string // version of the static files
 	attempts limiter
 	mux      http.Handler
+	log      *slog.Logger
+	sick     atomic.Bool // the last health check failed
 
 	backups   *backup.Client
 	backingUp sync.Mutex // held during a backup
@@ -63,7 +66,7 @@ func New(st *store.Store) *Server {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
 func newServer(st *store.Store) *Server {
-	s := &Server{store: st, backups: backup.NewClient(), fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}, setupCode: rand.Text()[:12]}
+	s := &Server{store: st, log: slog.Default(), backups: backup.NewClient(), fetch: importer.NewFetcher(), pages: map[string]*template.Template{}, attempts: limiter{seen: map[string][]time.Time{}}, setupCode: rand.Text()[:12]}
 
 	sum := sha256.New()
 	names, _ := fs.Glob(files, "static/*")
@@ -157,7 +160,7 @@ func (s *Server) handler() http.Handler {
 	member("POST /groceries/{id}/check", s.checkGrocery)
 	member("POST /pantry", s.addPantry)
 	member("POST /pantry/delete", s.deletePantry)
-	return mux
+	return s.logRequests(mux)
 }
 
 // handle wraps a handler with the checks and error pages all of them share.
@@ -169,10 +172,15 @@ func (s *Server) handle(h handler, signedIn bool, limit int64) http.Handler {
 		hd.Set("Referrer-Policy", "same-origin")
 		hd.Set("Cache-Control", "private, no-cache")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			note(w, nil, "came from another site")
 			http.Error(w, "This request came from another site.", http.StatusForbidden)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		inner := w
+		if rec, ok := w.(*recorder); ok {
+			inner = rec.ResponseWriter // lets it close the connection
+		}
+		r.Body = http.MaxBytesReader(inner, r.Body, limit)
 
 		var u *store.User
 		if c, err := r.Cookie(sessionCookie); err == nil {
@@ -182,6 +190,7 @@ func (s *Server) handle(h handler, signedIn bool, limit int64) http.Handler {
 				return
 			}
 		}
+		note(w, u, "")
 		if u == nil && signedIn {
 			target := "/login"
 			if has, err := s.store.HasUsers(); err != nil {
@@ -220,6 +229,7 @@ func sameOrigin(r *http.Request) bool {
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err error) {
 	var invalid store.Invalid
 	var tooBig *http.MaxBytesError
+	note(w, u, err.Error())
 	code, msg := http.StatusInternalServerError, "Something went wrong. The details are in the server's log."
 	switch {
 	case errors.As(err, &invalid):
@@ -236,7 +246,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, u *store.User, err
 	case errors.As(err, &tooBig):
 		code, msg = http.StatusRequestEntityTooLarge, "That file is too large."
 	default:
-		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	}
 	if rerr := s.render(w, r, u, code, "error", http.StatusText(code), msg); rerr != nil {
 		http.Error(w, msg, code)

@@ -12,7 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"regexp"
@@ -167,7 +167,7 @@ func (c *Client) Run(ctx context.Context, repo, key string, files map[string][]b
 			return Result{}, err
 		}
 	case err != nil:
-		log.Printf("backup: reading %s: %v", repo, err)
+		slog.Warn("backup: can't read the repository", "repo", repo, "err", err)
 		return Result{}, explain(err, repo)
 	default:
 		head, err := r.Head()
@@ -226,7 +226,7 @@ func (c *Client) Run(ctx context.Context, repo, key string, files map[string][]b
 	// Without force, so a commit made by someone else meanwhile is never lost.
 	spec := config.RefSpec(branch + ":" + branch)
 	if err := r.PushContext(ctx, &git.PushOptions{RemoteName: "origin", RemoteURL: remote, Auth: auth, RefSpecs: []config.RefSpec{spec}}); err != nil {
-		log.Printf("backup: writing %s: %v", repo, err)
+		slog.Warn("backup: can't write to the repository", "repo", repo, "err", err)
 		if ctx.Err() != nil {
 			return Result{}, explain(err, repo)
 		}
@@ -244,7 +244,7 @@ func (c *Client) checkPrivate(ctx context.Context, repo string) error {
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		log.Printf("backup: checking %s: %v", repo, err)
+		slog.Warn("backup: can't check whether the repository is private", "repo", repo, "err", err)
 		return Problem("Remy couldn't reach github.com to check that the repository is private.")
 	}
 	res.Body.Close()

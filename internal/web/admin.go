@@ -19,6 +19,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	s.event(u, "created an account", "email", x.Email)
 	return s.redirect(w, r, "/admin", x.Name+" can now sign in as "+x.Email+". Give them the password you chose.")
 }
 
@@ -28,6 +29,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request, u *store.
 		return err
 	}
 	s.attempts.reset(email)
+	s.event(u, "reset a password", "email", email)
 	return s.redirect(w, r, "/admin", "Password changed for "+email+". They have been signed out everywhere.")
 }
 
@@ -36,5 +38,6 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err != nil {
 		return err
 	}
+	s.event(u, "removed an account", "email", x.Email)
 	return s.redirect(w, r, "/admin", x.Name+" was removed.")
 }

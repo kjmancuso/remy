@@ -2,7 +2,6 @@ package web
 
 import (
 	"crypto/subtle"
-	"log"
 	"net/http"
 	"strings"
 
@@ -26,7 +25,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request, u *store.User) e
 
 func (s *Server) announceSetup() {
 	s.announce.Do(func() {
-		log.Printf("To create the first account, open Remy and enter this setup code: %s", s.setupCode)
+		s.log.Info("to create the first account, open Remy and enter this setup code", "code", s.setupCode)
 	})
 }
 
@@ -45,12 +44,14 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request, u *store.User
 func (s *Server) setup(w http.ResponseWriter, r *http.Request, _ *store.User) error {
 	code := strings.ToUpper(strings.TrimSpace(r.FormValue("code")))
 	if subtle.ConstantTimeCompare([]byte(code), []byte(s.setupCode)) != 1 {
+		s.log.Warn("wrong setup code", "ip", clientIP(r))
 		return store.Invalid("That setup code isn't right. It is in Remy's log, and changes each time Remy starts.")
 	}
 	u, err := s.store.Setup(r.FormValue("name"), r.FormValue("email"), r.FormValue("password"))
 	if err != nil {
 		return err
 	}
+	s.event(u, "created the first account")
 	if err := s.signIn(w, r, u); err != nil {
 		return err
 	}
@@ -67,26 +68,30 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, u *store.User
 func (s *Server) login(w http.ResponseWriter, r *http.Request, _ *store.User) error {
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	if len(email) > 254 || !s.attempts.allow(email) {
+		s.log.Warn("sign-in blocked after too many attempts", "email", typedEmail(email), "ip", clientIP(r))
 		return store.Invalid("Too many attempts. Wait 15 minutes and try again.")
 	}
 	u, err := s.store.Authenticate(email, r.FormValue("password"))
 	if err != nil {
+		s.log.Warn("sign-in failed", "email", typedEmail(email), "ip", clientIP(r))
 		return err
 	}
 	s.attempts.reset(email)
 	if err := s.signIn(w, r, u); err != nil {
 		return err
 	}
+	s.event(u, "signed in", "ip", clientIP(r))
 	return s.redirect(w, r, localPath(r.FormValue("next")), "")
 }
 
-func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ *store.User) error {
+func (s *Server) logout(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		if err := s.store.DeleteSession(c.Value); err != nil {
 			return err
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1})
+	s.event(u, "signed out")
 	return s.redirect(w, r, "/login", "")
 }
 
@@ -100,6 +105,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store
 	}
 	me, err := s.store.Authenticate(u.Email, r.FormValue("current"))
 	if err != nil {
+		s.log.Warn("password change refused: wrong current password", "user", u.Email, "ip", clientIP(r))
 		return store.Invalid("Your current password isn't right.")
 	}
 	s.attempts.reset(u.Email)
@@ -109,5 +115,6 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, u *store
 	if err := s.signIn(w, r, me); err != nil {
 		return err
 	}
+	s.event(u, "changed their password")
 	return s.redirect(w, r, "/account", "Password changed. Other devices have been signed out.")
 }

@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -32,17 +31,13 @@ func (s *Server) RunBackups(ctx context.Context) {
 		}
 		b, err := s.store.Backup()
 		if err != nil {
-			log.Printf("backup settings: %v", err)
+			s.log.Error("backup settings can't be read", "err", err)
 			continue
 		}
 		if !backupDue(b, time.Now()) {
 			continue
 		}
-		if res, err := s.backUp(ctx, *b, false); err != nil {
-			log.Printf("backup to %s failed: %v", b.Repo, err)
-		} else {
-			log.Printf("backed up %d changed files to %s", res.Changed, b.Repo)
-		}
+		_, _ = s.backUp(ctx, *b, false) // it logs how it went
 	}
 }
 
@@ -59,13 +54,19 @@ func (s *Server) backUp(ctx context.Context, b store.Backup, allowShrink bool) (
 	defer s.backingUp.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, backupTimeout)
 	defer cancel()
+	start := time.Now()
+	s.log.Info("backup started", "repo", b.Repo)
 	var res backup.Result
 	files, err := s.store.BackupFiles()
 	if err == nil {
 		res, err = s.backups.Run(ctx, b.Repo, b.Key, files, allowShrink)
 	}
+	took := time.Since(start).Milliseconds()
 	problem := ""
-	if err != nil {
+	if err == nil {
+		s.log.Info("backup finished", "repo", b.Repo, "files", len(files), "changed", res.Changed, "commit", res.Commit, "ms", took)
+	} else {
+		s.log.Error("backup failed", "repo", b.Repo, "err", err, "ms", took)
 		var p backup.Problem
 		if problem = "Something went wrong. The details are in the server's log."; errors.As(err, &p) {
 			problem = string(p)
@@ -118,6 +119,7 @@ func (s *Server) saveBackup(w http.ResponseWriter, r *http.Request, u *store.Use
 	if err := s.store.SaveBackup(u, b); err != nil {
 		return err
 	}
+	s.event(u, "changed backup settings", "repo", b.Repo, "daily", b.Auto, "key_changed", old == nil || old.Key != b.Key)
 	return s.redirect(w, r, "/admin/backup", msg)
 }
 
@@ -153,5 +155,6 @@ func (s *Server) deleteBackup(w http.ResponseWriter, r *http.Request, u *store.U
 	if err := s.store.DeleteBackup(u); err != nil {
 		return err
 	}
+	s.event(u, "turned off backups")
 	return s.redirect(w, r, "/admin/backup", "Backups are off and Remy's copy of the key is deleted. You can remove the deploy key on GitHub too.")
 }
